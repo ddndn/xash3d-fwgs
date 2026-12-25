@@ -191,9 +191,9 @@ static int Cheat_Team( int index )
 		const char *m = cl.players[index - 1].model;
 		if( !m || !m[0] ) return 0;
 		if( !Q_stricmp( m, "urban" ) || !Q_stricmp( m, "gsg9" ) || !Q_stricmp( m, "sas" )
-			|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" )) return 1;
+			|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" )) return 2;
 		if( !Q_stricmp( m, "terror" ) || !Q_stricmp( m, "leet" )
-			|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" )) return 2;
+			|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" )) return 1;
 	}
 	return 0;
 }
@@ -430,6 +430,19 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 	// Reject stale/non-renderable player entities and corpses.
 	if( e->curstate.effects & EF_NODRAW ) return NULL;
 	if( e->curstate.solid == SOLID_NOT ) return NULL;
+	return e;
+}
+
+// ESP additionally requires a player state from the current server snapshot.
+// Allocated entity slots can otherwise remain at their last position after removal.
+static cl_entity_t *Cheat_ESPPlayer( int i, qboolean teammates )
+{
+	cl_entity_t *me = CL_GetEntityByIndex( cl.playernum + 1 );
+	cl_entity_t *e = Cheat_Player( i, teammates );
+	if( !me || !e ) return NULL;
+	if( me->curstate.messagenum <= 0 ||
+		e->curstate.messagenum != me->curstate.messagenum ) return NULL;
+	if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
 	return e;
 }
 
@@ -2936,7 +2949,7 @@ static void Cheat_DrawWorld( void )
 
 	for( int i = 1; i <= cl.maxclients; i++ )
 	{
-		cl_entity_t *e = Cheat_Player( i, z0h1xx3d_esp_teammates.value != 0.0f );
+		cl_entity_t *e = Cheat_ESPPlayer( i, z0h1xx3d_esp_teammates.value != 0.0f );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
 		if( !e ) continue;
 
@@ -2953,8 +2966,8 @@ static void Cheat_DrawWorld( void )
 		// CT blue, T red, visible enemy green
 		int team = Cheat_Team( i );
 		int r = 255, g = 212, b = 64;
-		if( team == 1 ) { r = 64; g = 156; b = 255; }
-		if( team == 2 ) { r = 255; g = 76; b = 76; }
+		if( team == 1 ) { r = 255; g = 76; b = 76; } // Terrorist
+		if( team == 2 ) { r = 64; g = 156; b = 255; } // CT
 		if( !Cheat_AimPoint( i, (int)z0h1xx3d_aim_bone.value, head ))
 			VectorCopy( e->origin, head ); // box color only
 		if(( !team || team != Cheat_Team( cl.playernum + 1 ))
@@ -3020,7 +3033,7 @@ static void Cheat_DrawWorld( void )
 				Cheat_DrawBadge( px + pw + gap_h, pcy, "VIP", true, 10.0f * ui_s, ui_s, 0,
 					46, 36, 10, 220, 255, 216, 64, 240, 255, 232, 92, 0, 0, 0, 0 );
 			}
-			else if( team == 2 && e->curstate.body == 1 ) // bomb backpack
+			else if( team == 1 && e->curstate.body == 1 ) // bomb backpack
 			{
 				Cheat_DrawBadge( px + pw + gap_h, pcy, "C4", true, 10.0f * ui_s, ui_s, 0,
 					52, 22, 10, 220, 255, 148, 36, 240, 255, 178, 68, 0, 0, 0, 0 );
