@@ -179,14 +179,22 @@ static void Cheat_ClearSteamId( void )
 
 static int Cheat_Team( int index )
 {
-	const char *m;
 	if( index <= 0 || index > cl.maxclients ) return 0;
-	m = cl.players[index - 1].model;
-	if( !m || !m[0] ) return 0;
-	if( !Q_stricmp( m, "urban" ) || !Q_stricmp( m, "gsg9" ) || !Q_stricmp( m, "sas" )
-		|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" )) return 1;
-	if( !Q_stricmp( m, "terror" ) || !Q_stricmp( m, "leet" )
-		|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" )) return 2;
+
+	// Prefer the CS client player table. Team IDs come from g_PlayerExtraInfo,
+	// not from model names or guessed world positions.
+	if( clgame.dllFuncs.pfnGetPlayerTeam )
+		return clgame.dllFuncs.pfnGetPlayerTeam( index );
+
+	// Compatibility fallback for non-CS client DLLs that lack this optional export.
+	{
+		const char *m = cl.players[index - 1].model;
+		if( !m || !m[0] ) return 0;
+		if( !Q_stricmp( m, "urban" ) || !Q_stricmp( m, "gsg9" ) || !Q_stricmp( m, "sas" )
+			|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" )) return 1;
+		if( !Q_stricmp( m, "terror" ) || !Q_stricmp( m, "leet" )
+			|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" )) return 2;
+	}
 	return 0;
 }
 
@@ -219,7 +227,7 @@ static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
 static qboolean Cheat_WasRendered( int index )
 {
 	for( int i = 0; i < cheat_captured_count; i++ )
-		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.10 )
+		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.5 )
 			return true;
 	return false;
 }
@@ -401,19 +409,27 @@ static qboolean Cheat_WasRendered( int index )
 static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 {
 	int self = cl.playernum + 1;
-	cl_entity_t *me = CL_GetEntityByIndex( self );
-	cl_entity_t *e = CL_GetEntityByIndex( i );
+	cl_entity_t *me;
+	cl_entity_t *e;
+	int myTeam, playerTeam;
 
-	if( !me || !e || i == self || !e->player ) return NULL;
-	if( !teammates && Cheat_Team( i ) && Cheat_Team( i ) == Cheat_Team( self )) return NULL;
+	// Enumerate the engine's player entity slots directly. Do not infer players
+	// from origin/position or depend on whether AddEntity happened to render them.
+	if( i < 1 || i > cl.maxclients || i == self ) return NULL;
 
-	// Only draw players present in the latest server update. Dead or
-	// out-of-view players keep their old state, which causes ghost boxes.
-	if( e->curstate.messagenum != cl.parsecount ) return NULL;
-	if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
-	if( e->curstate.solid == SOLID_NOT ) return NULL;
+	me = CL_GetEntityByIndex( self );
+	e = CL_GetEntityByIndex( i );
+	if( !me || !e || !e->player ) return NULL;
+
+	// Ignore inactive/unassigned CS slots when the client provides team data.
+	playerTeam = Cheat_Team( i );
+	myTeam = Cheat_Team( self );
+	if( clgame.dllFuncs.pfnGetPlayerTeam && playerTeam <= 0 ) return NULL;
+	if( !teammates && playerTeam && myTeam && playerTeam == myTeam ) return NULL;
+
+	// Reject stale/non-renderable player entities and corpses.
 	if( e->curstate.effects & EF_NODRAW ) return NULL;
-	if( e->curstate.rendermode != kRenderNormal && e->curstate.renderamt == 0 ) return NULL;
+	if( e->curstate.solid == SOLID_NOT ) return NULL;
 	return e;
 }
 
@@ -2937,8 +2953,8 @@ static void Cheat_DrawWorld( void )
 		// CT blue, T red, visible enemy green
 		int team = Cheat_Team( i );
 		int r = 255, g = 212, b = 64;
-		if( team == 1 ) { r = 64; g = 156; b = 255; } // Counter-Terrorists: blue
-		if( team == 2 ) { r = 255; g = 76; b = 76; } // Terrorists: red
+		if( team == 1 ) { r = 64; g = 156; b = 255; }
+		if( team == 2 ) { r = 255; g = 76; b = 76; }
 		if( !Cheat_AimPoint( i, (int)z0h1xx3d_aim_bone.value, head ))
 			VectorCopy( e->origin, head ); // box color only
 		if(( !team || team != Cheat_Team( cl.playernum + 1 ))
