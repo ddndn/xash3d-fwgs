@@ -420,6 +420,8 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 	me = CL_GetEntityByIndex( self );
 	e = CL_GetEntityByIndex( i );
 	if( !me || !e || !e->player ) return NULL;
+	if( e->curstate.messagenum != cl.parsecount ) return NULL;
+    if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
 
 	// Ignore inactive/unassigned CS slots when the client provides team data.
 	playerTeam = Cheat_Team( i );
@@ -3020,7 +3022,7 @@ static void Cheat_DrawWorld( void )
 				Cheat_DrawBadge( px + pw + gap_h, pcy, "VIP", true, 10.0f * ui_s, ui_s, 0,
 					46, 36, 10, 220, 255, 216, 64, 240, 255, 232, 92, 0, 0, 0, 0 );
 			}
-			else if( team == 2 && e->curstate.body == 1 ) // bomb backpack
+			else if( team == 1 && e->curstate.body == 1 ) // bomb backpack
 			{
 				Cheat_DrawBadge( px + pw + gap_h, pcy, "C4", true, 10.0f * ui_s, ui_s, 0,
 					52, 22, 10, 220, 255, 148, 36, 240, 255, 178, 68, 0, 0, 0, 0 );
