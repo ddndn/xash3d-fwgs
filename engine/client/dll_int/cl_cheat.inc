@@ -9,10 +9,6 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-// Active player indexes supplied by the CS client through HUD_GetPlayerList.
-static int cheat_player_indices[MAX_CLIENTS];
-static int cheat_player_count = 0;
-
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", 0, "boxes on enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", 0, "aim assist" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_fov, "15", 0, "aim cone, degrees" );
@@ -102,8 +98,7 @@ static convar_t *rebash_kz_bhop_notouch = NULL;
 static void Cheat_Register( void )
 {
 	static qboolean done = false;
-	if( done )
-		return;
+	if( done ) return;
 	Cvar_RegisterVariable( &z0h1xx3d_esp );
 	Cvar_RegisterVariable( &z0h1xx3d_aimbot );
 	Cvar_RegisterVariable( &z0h1xx3d_aim_fov );
@@ -181,235 +176,6 @@ static int Cheat_Team( int index )
 	return 0;
 }
 
-/* Preserved repeated definitions from the original source. Disabled only to prevent duplicate-definition compiler errors. */
-#if 0
-static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
-{
-	if( ent && ent->player && ent->index > 0 && ent->index <= MAX_CLIENTS )
-	{
-		qboolean found = false;
-		for( int i = 0; i < cheat_captured_count; i++ )
-		{
-			if( cheat_captured[i] == ent->index )
-			{
-				cheat_captured_time[i] = cl.time;
-				found = true;
-				break;
-			}
-		}
-		if( !found && cheat_captured_count < CHEAT_MAX_CAPTURED )
-		{
-			cheat_captured[cheat_captured_count] = ent->index;
-			cheat_captured_time[cheat_captured_count] = cl.time;
-			cheat_captured_count++;
-		}
-	}
-	if( orig_AddEntity )
-		return orig_AddEntity( type, ent, modelname );
-	return 0;
-}
-
-static qboolean Cheat_WasRendered( int index )
-{
-	for( int i = 0; i < cheat_captured_count; i++ )
-		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.5 )
-			return true;
-	return false;
-}
-
-static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
-{
-	if( ent && ent->player && ent->index > 0 && ent->index <= MAX_CLIENTS )
-	{
-		qboolean found = false;
-		for( int i = 0; i < cheat_captured_count; i++ )
-		{
-			if( cheat_captured[i] == ent->index )
-			{
-				cheat_captured_time[i] = cl.time;
-				found = true;
-				break;
-			}
-		}
-		if( !found && cheat_captured_count < CHEAT_MAX_CAPTURED )
-		{
-			cheat_captured[cheat_captured_count] = ent->index;
-			cheat_captured_time[cheat_captured_count] = cl.time;
-			cheat_captured_count++;
-		}
-	}
-	if( orig_AddEntity )
-		return orig_AddEntity( type, ent, modelname );
-	return 0;
-}
-
-static qboolean Cheat_WasRendered( int index )
-{
-	for( int i = 0; i < cheat_captured_count; i++ )
-		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.5 )
-			return true;
-	return false;
-}
-
-static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
-{
-	if( ent && ent->player && ent->index > 0 && ent->index <= MAX_CLIENTS )
-	{
-		qboolean found = false;
-		for( int i = 0; i < cheat_captured_count; i++ )
-		{
-			if( cheat_captured[i] == ent->index )
-			{
-				cheat_captured_time[i] = cl.time;
-				found = true;
-				break;
-			}
-		}
-		if( !found && cheat_captured_count < CHEAT_MAX_CAPTURED )
-		{
-			cheat_captured[cheat_captured_count] = ent->index;
-			cheat_captured_time[cheat_captured_count] = cl.time;
-			cheat_captured_count++;
-		}
-	}
-	if( orig_AddEntity )
-		return orig_AddEntity( type, ent, modelname );
-	return 0;
-}
-
-static qboolean Cheat_WasRendered( int index )
-{
-	for( int i = 0; i < cheat_captured_count; i++ )
-		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.5 )
-			return true;
-	return false;
-}
-
-static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
-{
-	if( ent && ent->player && ent->index > 0 && ent->index <= MAX_CLIENTS )
-	{
-		qboolean found = false;
-		for( int i = 0; i < cheat_captured_count; i++ )
-		{
-			if( cheat_captured[i] == ent->index )
-			{
-				cheat_captured_time[i] = cl.time;
-				found = true;
-				break;
-			}
-		}
-		if( !found && cheat_captured_count < CHEAT_MAX_CAPTURED )
-		{
-			cheat_captured[cheat_captured_count] = ent->index;
-			cheat_captured_time[cheat_captured_count] = cl.time;
-			cheat_captured_count++;
-		}
-	}
-	if( orig_AddEntity )
-		return orig_AddEntity( type, ent, modelname );
-	return 0;
-}
-
-static qboolean Cheat_WasRendered( int index )
-{
-	for( int i = 0; i < cheat_captured_count; i++ )
-		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.5 )
-			return true;
-	return false;
-}
-
-static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
-{
-	if( ent && ent->player && ent->index > 0 && ent->index <= MAX_CLIENTS )
-	{
-		qboolean found = false;
-		for( int i = 0; i < cheat_captured_count; i++ )
-		{
-			if( cheat_captured[i] == ent->index )
-			{
-				cheat_captured_time[i] = cl.time;
-				found = true;
-				break;
-			}
-		}
-		if( !found && cheat_captured_count < CHEAT_MAX_CAPTURED )
-		{
-			cheat_captured[cheat_captured_count] = ent->index;
-			cheat_captured_time[cheat_captured_count] = cl.time;
-			cheat_captured_count++;
-		}
-	}
-	if( orig_AddEntity )
-		return orig_AddEntity( type, ent, modelname );
-	return 0;
-}
-
-static qboolean Cheat_WasRendered( int index )
-{
-	for( int i = 0; i < cheat_captured_count; i++ )
-		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.5 )
-			return true;
-	return false;
-}
-
-#endif
-
-static void Cheat_UpdatePlayerList( void )
-{
-	int count = 0;
-	int limit = cl.maxclients;
-	int reportedIndices[MAX_CLIENTS] = { 0 };
-
-	if( limit < 0 ) limit = 0;
-	if( limit > MAX_CLIENTS ) limit = MAX_CLIENTS;
-	cheat_player_count = 0;
-
-	if( clgame.dllFuncs.pfnGetPlayerList )
-	{
-		count = clgame.dllFuncs.pfnGetPlayerList( reportedIndices, limit );
-		if( count < 0 ) count = 0;
-		if( count > limit ) count = limit;
-
-		// Validate and de-duplicate the client-provided slot indexes.
-		// Use a separate input buffer so compaction cannot overwrite unread entries.
-		for( int n = 0; n < count; ++n )
-		{
-			int index = reportedIndices[n];
-			qboolean duplicate = false;
-			if( index < 1 || index > cl.maxclients ) continue;
-			for( int j = 0; j < cheat_player_count; ++j )
-			{
-				if( cheat_player_indices[j] == index )
-				{
-					duplicate = true;
-					break;
-				}
-			}
-			if( !duplicate )
-				cheat_player_indices[cheat_player_count++] = index;
-		}
-	}
-	else
-	{
-		// Compatibility fallback for unmodified GoldSrc client DLLs.
-		for( int index = 1; index <= limit; ++index )
-		{
-			if( cl.players[index - 1].name[0] )
-				cheat_player_indices[cheat_player_count++] = index;
-		}
-	}
-}
-
-static qboolean Cheat_IsInPlayerList( int index )
-{
-	for( int i = 0; i < cheat_player_count; ++i )
-	{
-		if( cheat_player_indices[i] == index )
-			return true;
-	}
-	return false;
-}
 
 static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 {
@@ -424,11 +190,11 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 
 	me = CL_GetEntityByIndex( self );
 	e = CL_GetEntityByIndex( i );
-	if( !me || !e || !Cheat_IsInPlayerList( i )) return NULL;
-	// Keep positions fresh: the roster identifies who is a player, while this
-	// packet check ensures we only use an entity state received in this snapshot.
-	if( e->curstate.messagenum != cl.parsecount ) return NULL;
-	if( !e->curstate.modelindex ) return NULL;
+	if( !me || !e || !e->player ) return NULL;
+	// The authoritative per-frame roster is built in CL_LinkPlayers, before
+	// modelindex/EF_NODRAW rendering filters.
+	if( !CL_IsPlayerSlotActive( i )) return NULL;
+	if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
 
 	// Ignore inactive/unassigned CS slots when the client provides team data.
 	playerTeam = Cheat_Team( i );
@@ -493,7 +259,6 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 
 	if( !dp || !dy || fov <= 0.0f || !Cheat_Eye( eye )) return false;
 	if( targetMode < 0 || targetMode > 2 ) targetMode = 0;
-	Cheat_UpdatePlayerList();
 	localTeam = (float)Cheat_Team( self );
 	if( targetMode != 2 && localTeam == 0.0f ) return false;
 	fov *= 0.5f; // FOV 1 = 0.5 degrees
@@ -2926,7 +2691,6 @@ static void Cheat_DrawWorld( void )
 	float old_ox, old_oy, old_s, ui_s;
 
 	Cheat_Register();
-	Cheat_UpdatePlayerList();
 	if( !Cheat_Eye( eye )) return;
 
 	if( z0h1xx3d_fov_circle.value )
@@ -2955,8 +2719,7 @@ static void Cheat_DrawWorld( void )
 		float max_distance_m = bound( 0.0f, z0h1xx3d_esp_max_distance.value, 10000.0f );
 		if( !e ) continue;
 
-		// GoldSrc world units are inches. Convert to meters so the cvar matches
-		// the distance label shown by ESP. A value of 0 disables the range limit.
+		// GoldSrc world units are inches; the UI range is expressed in meters.
 		VectorSubtract( e->origin, eye, distance_vec );
 		distance_m = VectorLength( distance_vec ) * 0.0254f;
 		if( max_distance_m > 0.0f && distance_m > max_distance_m ) continue;
