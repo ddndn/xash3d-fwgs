@@ -203,7 +203,7 @@ static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
 	// This is the engine-side hook around the CS client HUD_AddEntity callback.
 	// Track entity identity from the callback, never from guessed coordinates.
 	if( ent && ent->index > 0 && ent->index <= cl.maxclients &&
-		( type == ET_PLAYER || ent->player ))
+		ent->player)
 	{
 		qboolean found = false;
 		for( int i = 0; i < cheat_captured_count; i++ )
