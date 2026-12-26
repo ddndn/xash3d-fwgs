@@ -85,7 +85,8 @@ typedef struct cldll_func_s
 	int (*pfnVoice_StartChannel)( int samples, byte *data, int entnum );
 	/* Optional Counter-Strike client extension: returns 0 for unknown/unassigned players. */
 	int (*pfnGetPlayerTeam)( int playerIndex );
-	int (*pfnIsPlayerEntity)( int playerIndex ); // Optional CS client: entity observed in HUD_AddEntity this frame
+	/* Optional CS client export: copies active player slot indexes into the supplied array. */
+	int (*pfnGetPlayerList)( int *playerIndices, int maxPlayers );
 } cldll_func_t;
 
 #endif//CDLL_EXP_H
