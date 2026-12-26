@@ -9,14 +9,9 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-// ---- online entity capture (replaces heuristic filters with ground truth) ----
-#define CHEAT_MAX_CAPTURED 64
-static int cheat_captured[CHEAT_MAX_CAPTURED];
-static double cheat_captured_time[CHEAT_MAX_CAPTURED];
-static int cheat_captured_count = 0;
-
-static int (*orig_AddEntity)( int type, cl_entity_t *ent, const char *modelname );
-static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname );
+// Active player indexes supplied by the CS client through HUD_GetPlayerList.
+static int cheat_player_indices[MAX_CLIENTS];
+static int cheat_player_count = 0;
 
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", 0, "boxes on enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", 0, "aim assist" );
@@ -29,6 +24,7 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_esp_names, "1", 0, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_distance, "1", 0, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_tags, "1", 0, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_teammates, "0", 0, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_max_distance, "100", FCVAR_ARCHIVE, "maximum ESP distance in meters; 0 disables limit" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone, "0", 0, "0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_prediction, "1", 0, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_lead_ms, "80", 0, "" );
@@ -107,14 +103,7 @@ static void Cheat_Register( void )
 {
 	static qboolean done = false;
 	if( done )
-	{
-		if( clgame.dllFuncs.pfnAddEntity && clgame.dllFuncs.pfnAddEntity != Cheat_AddEntity )
-		{
-			orig_AddEntity = clgame.dllFuncs.pfnAddEntity;
-			clgame.dllFuncs.pfnAddEntity = Cheat_AddEntity;
-		}
 		return;
-	}
 	Cvar_RegisterVariable( &z0h1xx3d_esp );
 	Cvar_RegisterVariable( &z0h1xx3d_aimbot );
 	Cvar_RegisterVariable( &z0h1xx3d_aim_fov );
@@ -125,6 +114,7 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_esp_distance );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_tags );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_teammates );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_max_distance );
 	Cvar_RegisterVariable( &z0h1xx3d_aim_bone );
 	Cvar_RegisterVariable( &z0h1xx3d_aim_prediction );
 	Cvar_RegisterVariable( &z0h1xx3d_aim_lead_ms );
@@ -149,13 +139,6 @@ rebash_kz_bhop_scroll_need = Cvar_Get( "rebash_kz_bhop_scroll_need", "0", 0, "fr
 rebash_kz_bhop_standup_dist = Cvar_Get( "rebash_kz_bhop_standup_dist", "0", 0, "standup distance" );
 rebash_kz_bhop_break_anim = Cvar_Get( "rebash_kz_bhop_break_anim", "0", 0, "break animation" );
 rebash_kz_bhop_notouch = Cvar_Get( "rebash_kz_bhop_notouch", "0", 0, "notouch mode" );
-
-// AddEntity hook — install once, after client DLL loaded
-if( clgame.dllFuncs.pfnAddEntity && clgame.dllFuncs.pfnAddEntity != Cheat_AddEntity )
-{
-	orig_AddEntity = clgame.dllFuncs.pfnAddEntity;
-	clgame.dllFuncs.pfnAddEntity = Cheat_AddEntity;
-}
 
 done = true;
 }
@@ -196,43 +179,6 @@ static int Cheat_Team( int index )
 			|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" )) return 2;
 	}
 	return 0;
-}
-
-static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
-{
-	// This is the engine-side hook around the CS client HUD_AddEntity callback.
-	// Track entity identity from the callback, never from guessed coordinates.
-	if( ent && ent->index > 0 && ent->index <= cl.maxclients &&
-		ent->player)
-	{
-		qboolean found = false;
-		for( int i = 0; i < cheat_captured_count; i++ )
-		{
-			if( cheat_captured[i] == ent->index )
-			{
-				cheat_captured_time[i] = cl.time;
-				found = true;
-				break;
-			}
-		}
-		if( !found && cheat_captured_count < CHEAT_MAX_CAPTURED )
-		{
-			cheat_captured[cheat_captured_count] = ent->index;
-			cheat_captured_time[cheat_captured_count] = cl.time;
-			cheat_captured_count++;
-		}
-	}
-	if( orig_AddEntity )
-		return orig_AddEntity( type, ent, modelname );
-	return 0;
-}
-
-static qboolean Cheat_WasRendered( int index )
-{
-	for( int i = 0; i < cheat_captured_count; i++ )
-		if( cheat_captured[i] == index && cl.time - cheat_captured_time[i] < 0.5 )
-			return true;
-	return false;
 }
 
 /* Preserved repeated definitions from the original source. Disabled only to prevent duplicate-definition compiler errors. */
@@ -409,6 +355,62 @@ static qboolean Cheat_WasRendered( int index )
 
 #endif
 
+static void Cheat_UpdatePlayerList( void )
+{
+	int count = 0;
+	int limit = cl.maxclients;
+	int reportedIndices[MAX_CLIENTS] = { 0 };
+
+	if( limit < 0 ) limit = 0;
+	if( limit > MAX_CLIENTS ) limit = MAX_CLIENTS;
+	cheat_player_count = 0;
+
+	if( clgame.dllFuncs.pfnGetPlayerList )
+	{
+		count = clgame.dllFuncs.pfnGetPlayerList( reportedIndices, limit );
+		if( count < 0 ) count = 0;
+		if( count > limit ) count = limit;
+
+		// Validate and de-duplicate the client-provided slot indexes.
+		// Use a separate input buffer so compaction cannot overwrite unread entries.
+		for( int n = 0; n < count; ++n )
+		{
+			int index = reportedIndices[n];
+			qboolean duplicate = false;
+			if( index < 1 || index > cl.maxclients ) continue;
+			for( int j = 0; j < cheat_player_count; ++j )
+			{
+				if( cheat_player_indices[j] == index )
+				{
+					duplicate = true;
+					break;
+				}
+			}
+			if( !duplicate )
+				cheat_player_indices[cheat_player_count++] = index;
+		}
+	}
+	else
+	{
+		// Compatibility fallback for unmodified GoldSrc client DLLs.
+		for( int index = 1; index <= limit; ++index )
+		{
+			if( cl.players[index - 1].name[0] )
+				cheat_player_indices[cheat_player_count++] = index;
+		}
+	}
+}
+
+static qboolean Cheat_IsInPlayerList( int index )
+{
+	for( int i = 0; i < cheat_player_count; ++i )
+	{
+		if( cheat_player_indices[i] == index )
+			return true;
+	}
+	return false;
+}
+
 static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 {
 	int self = cl.playernum + 1;
@@ -422,19 +424,11 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 
 	me = CL_GetEntityByIndex( self );
 	e = CL_GetEntityByIndex( i );
-	if( !me || !e ) return NULL;
-	// The client-side HUD_AddEntity hook is the primary source of player
-	// identity. The engine wrapper is retained as a compatibility fallback.
-	if( clgame.dllFuncs.pfnIsPlayerEntity )
-	{
-		if( !clgame.dllFuncs.pfnIsPlayerEntity( i )) return NULL;
-	}
-	else if( !Cheat_WasRendered( i ))
-		return NULL;
-
-	if( !e->player && !( clgame.dllFuncs.pfnIsPlayerEntity &&
-		clgame.dllFuncs.pfnIsPlayerEntity( i ))) return NULL;
-	if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
+	if( !me || !e || !Cheat_IsInPlayerList( i )) return NULL;
+	// Keep positions fresh: the roster identifies who is a player, while this
+	// packet check ensures we only use an entity state received in this snapshot.
+	if( e->curstate.messagenum != cl.parsecount ) return NULL;
+	if( !e->curstate.modelindex ) return NULL;
 
 	// Ignore inactive/unassigned CS slots when the client provides team data.
 	playerTeam = Cheat_Team( i );
@@ -499,6 +493,7 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 
 	if( !dp || !dy || fov <= 0.0f || !Cheat_Eye( eye )) return false;
 	if( targetMode < 0 || targetMode > 2 ) targetMode = 0;
+	Cheat_UpdatePlayerList();
 	localTeam = (float)Cheat_Team( self );
 	if( targetMode != 2 && localTeam == 0.0f ) return false;
 	fov *= 0.5f; // FOV 1 = 0.5 degrees
@@ -2732,6 +2727,7 @@ static void Cheat_Menu( void )
 		Menu_Card( MENU_CONTENT_X, c2y, 142.0f, "Display Options", 2 );
 		Menu_ToggleCol( cx + 0.0f,   c2y + 72.0f, 128.0f, "Weapon / C4 / VIP", &z0h1xx3d_esp_tags );
 		Menu_ToggleCol( cx + 154.0f, c2y + 72.0f, 128.0f, "Show Teammates",    &z0h1xx3d_esp_teammates );
+		Menu_SliderCol( cx + 308.0f, c2y + 72.0f, 134.0f, "Max Distance", &z0h1xx3d_esp_max_distance, 0.0f, 500.0f, " m", 20 );
 	}
 	else if( menu.tab == 2 )
 	{
@@ -2930,6 +2926,7 @@ static void Cheat_DrawWorld( void )
 	float old_ox, old_oy, old_s, ui_s;
 
 	Cheat_Register();
+	Cheat_UpdatePlayerList();
 	if( !Cheat_Eye( eye )) return;
 
 	if( z0h1xx3d_fov_circle.value )
@@ -2953,7 +2950,16 @@ static void Cheat_DrawWorld( void )
 	{
 		cl_entity_t *e = Cheat_Player( i, z0h1xx3d_esp_teammates.value != 0.0f );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
+		vec3_t distance_vec;
+		float distance_m;
+		float max_distance_m = bound( 0.0f, z0h1xx3d_esp_max_distance.value, 10000.0f );
 		if( !e ) continue;
+
+		// GoldSrc world units are inches. Convert to meters so the cvar matches
+		// the distance label shown by ESP. A value of 0 disables the range limit.
+		VectorSubtract( e->origin, eye, distance_vec );
+		distance_m = VectorLength( distance_vec ) * 0.0254f;
+		if( max_distance_m > 0.0f && distance_m > max_distance_m ) continue;
 
 		float half = e->curstate.usehull ? 18.0f : 36.0f; // ducking
 		VectorCopy( e->origin, top );

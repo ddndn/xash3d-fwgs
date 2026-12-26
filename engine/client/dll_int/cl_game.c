@@ -119,7 +119,7 @@ static const dllfunc_t cdll_new_exports[] = 	// allowed only in SDK 2.3 and high
 { "HUD_GetSoundInterface", (void **)&clgame.dllFuncs.pfnGetSoundInterface },	// Xash3D FWGS ext
 { "Voice_StartChannel", (void **)&clgame.dllFuncs.pfnVoice_StartChannel }, // Xash3D FWGS ext
 { "HUD_GetPlayerTeam", (void **)&clgame.dllFuncs.pfnGetPlayerTeam }, // Optional CS client player-team query
-{ "HUD_IsPlayerEntity", (void **)&clgame.dllFuncs.pfnIsPlayerEntity }, // Optional CS client entity-hook query
+{ "HUD_GetPlayerList", (void **)&clgame.dllFuncs.pfnGetPlayerList }, // Optional CS client active-player roster
 };
 
 static void pfnSPR_DrawHoles( int frame, int x, int y, const wrect_t *prc );
