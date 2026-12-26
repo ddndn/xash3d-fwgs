@@ -829,6 +829,7 @@ static inline int CL_GetProtocolVersion( connprotocol_t proto )
 qboolean CL_PrecacheResources( void );
 void CL_SetupOverviewParams( void );
 void CL_UpdateFrameLerp( void );
+qboolean CL_IsPlayerSlotActive( int index );
 int CL_IsDevOverviewMode( void );
 void CL_SignonReply( connprotocol_t proto );
 void CL_ClearState( void );

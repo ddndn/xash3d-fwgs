@@ -1009,6 +1009,16 @@ static void CL_LinkCustomEntity( cl_entity_t *ent, entity_state_t *state )
 	CL_AddVisibleEntity( ent, ET_BEAM );
 }
 
+/* Current-frame player slots populated by CL_LinkPlayers.
+ * This tracks network player-state presence independently of render filters.
+ */
+static qboolean cl_linked_player_slots[MAX_CLIENTS + 1];
+
+qboolean CL_IsPlayerSlotActive( int index )
+{
+	return index >= 1 && index <= MAX_CLIENTS && cl_linked_player_slots[index];
+}
+
 /*
 =============
 CL_LinkPlayers
@@ -1023,6 +1033,9 @@ static void CL_LinkPlayers( frame_t *frame )
 	entity_state_t	*state;
 	int		i;
 
+	// Rebuild the roster for this frame before applying any render-only filters.
+	memset( cl_linked_player_slots, 0, sizeof( cl_linked_player_slots ));
+
 	// apply muzzleflash to weaponmodel
 	if( ent && FBitSet( ent->curstate.effects, EF_MUZZLEFLASH ))
 		SetBits( clgame.viewent.curstate.effects, EF_MUZZLEFLASH );
@@ -1032,6 +1045,9 @@ static void CL_LinkPlayers( frame_t *frame )
 	{
 		if( state->messagenum != cl.parsecount )
 			continue;	// not present this frame
+
+		// Player-state slot is active even if rendering later suppresses it.
+		cl_linked_player_slots[i + 1] = true;
 
 		if( !state->modelindex || FBitSet( state->effects, EF_NODRAW ))
 			continue;
