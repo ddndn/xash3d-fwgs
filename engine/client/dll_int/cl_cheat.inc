@@ -200,7 +200,10 @@ static int Cheat_Team( int index )
 
 static int Cheat_AddEntity( int type, cl_entity_t *ent, const char *modelname )
 {
-	if( ent && ent->player && ent->index > 0 && ent->index <= MAX_CLIENTS )
+	// This is the engine-side hook around the CS client HUD_AddEntity callback.
+	// Track entity identity from the callback, never from guessed coordinates.
+	if( ent && ent->index > 0 && ent->index <= cl.maxclients &&
+		( type == ET_PLAYER || ent->player ))
 	{
 		qboolean found = false;
 		for( int i = 0; i < cheat_captured_count; i++ )
@@ -419,9 +422,19 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 
 	me = CL_GetEntityByIndex( self );
 	e = CL_GetEntityByIndex( i );
-	if( !me || !e || !e->player ) return NULL;
-	if( e->curstate.messagenum != cl.parsecount ) return NULL;
-    if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
+	if( !me || !e ) return NULL;
+	// The client-side HUD_AddEntity hook is the primary source of player
+	// identity. The engine wrapper is retained as a compatibility fallback.
+	if( clgame.dllFuncs.pfnIsPlayerEntity )
+	{
+		if( !clgame.dllFuncs.pfnIsPlayerEntity( i )) return NULL;
+	}
+	else if( !Cheat_WasRendered( i ))
+		return NULL;
+
+	if( !e->player && !( clgame.dllFuncs.pfnIsPlayerEntity &&
+		clgame.dllFuncs.pfnIsPlayerEntity( i ))) return NULL;
+	if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
 
 	// Ignore inactive/unassigned CS slots when the client provides team data.
 	playerTeam = Cheat_Team( i );
