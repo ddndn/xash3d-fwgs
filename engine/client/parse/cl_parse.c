@@ -2087,6 +2087,13 @@ static void CL_ParseScreenFade( sizebuf_t *msg )
 	sf->fadeg = MSG_ReadByte( msg );
 	sf->fadeb = MSG_ReadByte( msg );
 	sf->fadealpha = MSG_ReadByte( msg );
+	// Consume the entire wire message before suppressing a bright fade.
+	if( sf->fader >= 180 && sf->fadeg >= 180 && sf->fadeb >= 180 &&
+		Cvar_VariableValue("z0h1xx3d_noflash") )
+	{
+		memset(sf, 0, sizeof(*sf));
+		return;
+	}
 	sf->fadeSpeed = 0.0f;
 	sf->fadeEnd = duration * flScale;
 	sf->fadeReset = holdTime * flScale;

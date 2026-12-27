@@ -540,7 +540,7 @@ static void CL_DrawScreenFade( void )
 	screenfade_t	*sf = &clgame.fade;
 	int alpha = V_FadeAlpha( sf );
 
-	if( alpha && sf->fader >= 235 && sf->fadeg >= 235 && sf->fadeb >= 235 &&
+	if( alpha && sf->fader >= 180 && sf->fadeg >= 180 && sf->fadeb >= 180 &&
 		Cvar_VariableValue( "z0h1xx3d_noflash" ) != 0 )
 		return;
 
@@ -4019,6 +4019,7 @@ static void CL_CheckLoadedSDL2( const char *name )
 }
 #endif // XASH_SDL == 3
 
+static int (GAME_EXPORT *csIsDead)(int);
 qboolean CL_LoadProgs( const char *name )
 {
 	static playermove_t		gpMove;
@@ -4138,6 +4139,7 @@ qboolean CL_LoadProgs( const char *name )
 			Con_Reportf( S_WARN "%s: failed to get address of %s proc\n", __func__, cdll_new_exports[i].name );
 	}
 
+	csIsDead = (int (GAME_EXPORT *)(int))COM_GetProcAddress( clgame.hInstance, "HUD_IsPlayerDead" );
 	if( !clgame.dllFuncs.pfnInitialize( &gEngfuncs, CLDLL_INTERFACE_VERSION ))
 	{
 		COM_PushLibraryError( "can't init client API" );

@@ -34,7 +34,7 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", FCVAR_ARCHIVE, "0 enemies, 1 
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", FCVAR_ARCHIVE, "silent aim requires a clear line of sight" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", FCVAR_ARCHIVE, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", FCVAR_ARCHIVE, "automatic jump while grounded" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_ARCHIVE, "compensate predicted CS bullet spread" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_ARCHIVE, "zero local FireBullets3 prediction only" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", FCVAR_ARCHIVE, "trigger_bone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_ms, "120", FCVAR_ARCHIVE, "trigger_ms" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_skeleton, "0", FCVAR_ARCHIVE, "skeleton" );
@@ -2406,7 +2406,7 @@ static void Cheat_Menu( void )
 		Menu_Circle(781,496,6,MC_ACCENT,255);
 		Menu_TextEx(921,496,"Head dot",false,18,2,MC_TEXT_SEC,255);break;
 	case 4:
-		ROW(0,"No recoil",norecoil); ROW(1,"No spread",nospread); ROW(2,"Triggerbot",triggerbot);
+		ROW(0,"No recoil",norecoil); ROW(1,"No spread (local)",nospread); ROW(2,"Triggerbot",triggerbot);
 		PICK(3,"Trigger bone",trigger_bone,bones,5); BAR(4,"Repeat interval",trigger_ms,40,500," ms");
 		ROW(5,"No flash",noflash); ROW(6,"No smoke",nosmoke);break;
 	case 5:
@@ -2592,6 +2592,22 @@ static void Cheat_DrawBadge( float x, float cy, const char *text, qboolean bold,
 	Menu_TextEx( bx + bw * 0.5f, cy, text, bold, size, 1, tx_r, tx_g, tx_b, 255 );
 }
 
+// Linked roster plus CS HUD freshness and scoreboard checks, for drawing only.
+static cl_entity_t *Cheat_VisualPlayer( int i )
+{
+	int self = cl.playernum + 1;
+	if( i == self || !cl.validsequence || !CL_IsPlayerSlotActive(i) ) return NULL;
+	cl_entity_t *me = CL_GetEntityByIndex(self), *e = CL_GetEntityByIndex(i);
+	if( !me || !e || !e->player || e->index != i || !e->model ) return NULL;
+	if( e->curstate.messagenum < me->curstate.messagenum ||
+		e->curstate.spectator || (e->curstate.effects & EF_NODRAW) ) return NULL;
+	if( csIsDead ? csIsDead(i) : e->curstate.solid == SOLID_NOT ) return NULL;
+	int team = Cheat_Team(i);
+	if( team != 1 && team != 2 ) return NULL;
+	if( !z0h1xx3d_esp_teammates.value && team == Cheat_Team(self) ) return NULL;
+	return e;
+}
+
 static void Cheat_DrawWorld( void )
 {
 	vec3_t eye, top, bot, head;
@@ -2620,7 +2636,7 @@ static void Cheat_DrawWorld( void )
 
 	for( int i = 1; i <= cl.maxclients; i++ )
 	{
-		cl_entity_t *e = Cheat_Player( i, z0h1xx3d_esp_teammates.value != 0.0f );
+		cl_entity_t *e = Cheat_VisualPlayer( i );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
 		vec3_t distance_vec;
 		float distance_m;
@@ -2656,8 +2672,8 @@ static void Cheat_DrawWorld( void )
 		if( !Cheat_Screen( top, &tx, &ty ) || !Cheat_Screen( bot, &bx, &by )) continue;
 
 		int h = by - ty, w = h / 2, x = tx - w / 2;
-		if( h <= 0 || h > 4*clgame.scrInfo.iHeight ) continue;
-		if( h < 4 ){ h=4; w=2; x=tx-1; }
+		if( h < 4 || h > 4*clgame.scrInfo.iHeight ) continue;
+		if( x+w < 0 || x >= clgame.scrInfo.iWidth || by < 0 || ty >= clgame.scrInfo.iHeight ) continue;
 
 		// CT blue, T red, visible enemy green
 		int team = Cheat_Team( i );

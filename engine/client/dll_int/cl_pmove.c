@@ -947,11 +947,6 @@ static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u,
 	clgame.dllFuncs.pfnPostRunCmd( from, to, &cmd, runfuncs, *time, random_seed );
 	if( fresh )
 	{
-		if( Cvar_VariableValue("z0h1xx3d_nospread") )
-		{
-			pitch=cmd.viewangles[PITCH];
-			yaw=cmd.viewangles[YAW];
-		}
 		float dp=pitch-beforePitch, dy=yaw-beforeYaw;
 		if( (u->buttons & 1) && Cvar_VariableValue("developer")>=2 )
 			Con_Printf("Cmd %u weapon %d punch %.3f %.3f correction %.3f %.3f\n",

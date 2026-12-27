@@ -943,7 +943,11 @@ qboolean CL_AddVisibleEntity( cl_entity_t *ent, int entityType )
 
 	if( !ent || !ent->model )
 		return false;
-	if( ent->model->type == mod_sprite && !Q_stricmp(ent->model->name,"sprites/gas_puff_01.spr") &&
+	if( ent->model->type == mod_sprite && (
+		!Q_stricmp(ent->model->name,"sprites/gas_puff_01.spr") ||
+		!Q_stricmp(ent->model->name,"sprites/smoke.spr") ||
+		!Q_strnicmp(ent->model->name,"sprites/black_smoke",19) ||
+		!Q_strnicmp(ent->model->name,"sprites/smokegrenade",20) ) &&
 		Cvar_VariableValue("z0h1xx3d_nosmoke") ) return false;
 
 	// don't add the player in firstperson mode
