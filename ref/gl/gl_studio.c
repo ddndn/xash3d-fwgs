@@ -1429,12 +1429,34 @@ static void R_LightLambert( vec4_t light[MAX_LOCALLIGHTS], const vec3_t normal, 
 	}
 }
 
+static qboolean overlayFlatBody, overlayShade;
+
+static qboolean R_OverlayBody( void )
+{
+	const cl_entity_t *e = RI.currententity;
+	if(!e || !e->player || !gp_cl || e->index<1 || e->index>gp_cl->maxclients ||
+		!FBitSet(RI.rvp.flags,RF_DRAW_WORLD) || !m_pStudioHeader ||
+		e->curstate.spectator || (e->curstate.effects & EF_NODRAW) ||
+		!gEngfuncs.pfnGetCvarFloat("z0h1xx3d_chams")) return false;
+	if(e->index==gp_cl->playernum+1 && !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")) return false;
+	// Attached weapon meshes reuse the player entity.
+	const char *name=m_pStudioHeader->name;
+	for(size_t k=0;k<sizeof(m_pStudioHeader->name)-1 && m_pStudioHeader->name[k];k++)
+		if(m_pStudioHeader->name[k]=='/') name=m_pStudioHeader->name+k+1;
+	if(name < m_pStudioHeader->name + sizeof(m_pStudioHeader->name)-1 && (name[0]=='p' || name[0]=='v' || name[0]=='w') && name[1]=='_') return false;
+	return true;
+}
+
 static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *color )
 {
-	if( RI.currententity && RI.currententity->player &&
-		RI.currententity->curstate.iuser4 == 0x5A39504C )
+	if( overlayFlatBody )
 	{
-		color[0]=191; color[1]=88; color[2]=255; color[3]=tr.blend*255;
+		float brightness = 1.0f;
+		if(overlayShade) {
+			const float *lit=g_studio.lightvalues[ptricmds[1]];
+			brightness=bound(0.45f,0.45f+0.55f*(lit[0]+lit[1]+lit[2])/3.0f,1.0f);
+		}
+		color[0]=166*brightness; color[1]=77*brightness; color[2]=255*brightness; color[3]=tr.blend*255;
 		return;
 	}
 	float	*lv = (float *)g_studio.lightvalues[ptricmds[1]];
@@ -2004,6 +2026,8 @@ static void R_StudioCapturePlayerBones( void )
 static void R_StudioDrawPoints( void )
 {
 	R_StudioCapturePlayerBones();
+	const qboolean flatBody = R_OverlayBody();
+	overlayShade = flatBody && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_chams_shade");
 
 	float		shellscale = 0.0f;
 	qboolean		need_sort = false;
@@ -2165,9 +2189,12 @@ static void R_StudioDrawPoints( void )
 			else pglBlendFunc( GL_SRC_ALPHA, GL_ONE );
 		}
 
-		R_StudioSetupSkin( m_pStudioHeader, pskinref[pmesh->skinref] );
+		overlayFlatBody = flatBody && !(g_nFaceFlags & (STUDIO_NF_MASKED|STUDIO_NF_ADDITIVE|STUDIO_NF_CHROME));
+		if(overlayFlatBody) GL_Bind(XASH_TEXTURE0,tr.whiteTexture);
+		else R_StudioSetupSkin( m_pStudioHeader, pskinref[pmesh->skinref] );
 
 		R_StudioSubmitMesh( ptricmds, pstudionorms, s, t, shellscale, 0 );
+		overlayFlatBody = false;
 
 		if( FBitSet( g_nFaceFlags, STUDIO_NF_MASKED ))
 		{

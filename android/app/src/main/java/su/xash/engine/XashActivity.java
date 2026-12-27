@@ -25,6 +25,11 @@ import java.util.Arrays;
 import java.util.List;
 
 public class XashActivity extends SDLActivity {
+	private volatile MenuOverlay panel10;
+	private float[] syncOverlay(float[] values,long id,boolean active) {
+		MenuOverlay overlay=panel10;
+		return overlay==null ? null : overlay.exchange(values,id,active);
+	}
 	private boolean mUseVolumeKeys;
 	private volatile float[] mWindowInsets = new float[4];
 	private String mPackageName;
@@ -41,6 +46,10 @@ public class XashActivity extends SDLActivity {
 		}
 
 		SoftKeyboardPan.assistActivity(this);
+		if(mSurface != null) {
+			try { panel10 = new MenuOverlay(this,mSurface); }
+			catch(Exception | LinkageError ex) { Log.w(TAG,"Native menu fallback",ex); }
+		}
 
 		// mSurface is null if SDL failed to start and shows its error dialog
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && mSurface != null) {
@@ -81,6 +90,7 @@ public class XashActivity extends SDLActivity {
 
 	@Override
 	public void onDestroy() {
+		if(panel10!=null) panel10.destroy();
 		super.onDestroy();
 
 		// Now that we don't exit from native code, we need to exit here, resetting
@@ -154,6 +164,8 @@ public class XashActivity extends SDLActivity {
 		}
 
 		int keyCode = event.getKeyCode();
+		if(keyCode==KeyEvent.KEYCODE_BACK && panel10!=null &&
+			event.getAction()==KeyEvent.ACTION_UP && panel10.back()) return true;
 		if (!mUseVolumeKeys) {
 			if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_CAMERA || keyCode == KeyEvent.KEYCODE_ZOOM_IN || keyCode == KeyEvent.KEYCODE_ZOOM_OUT) {
 				return false;

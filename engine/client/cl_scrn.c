@@ -671,6 +671,10 @@ text to the screen.
 */
 void SCR_UpdateScreen( void )
 {
+#if XASH_ANDROID && XASH_SDL
+	extern void Cheat_AndroidFrame( void );
+	Cheat_AndroidFrame();
+#endif
 	qboolean screen_redraw = true; // assume screen has been redrawn
 
 	if( !V_PreRender( )) return;

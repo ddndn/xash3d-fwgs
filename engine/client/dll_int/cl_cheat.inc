@@ -9,6 +9,14 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_outline, "1", FCVAR_ARCHIVE, "esp_outline" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_fill, "1", FCVAR_ARCHIVE, "esp_fill" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_enemies, "1", FCVAR_ARCHIVE, "esp_enemies" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_chams_shade, "0", FCVAR_ARCHIVE, "chams_shade" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_box, "1", FCVAR_ARCHIVE, "esp_box" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_menu_size, "100", FCVAR_ARCHIVE, "menu_size" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_menu_accent, "0", FCVAR_ARCHIVE, "menu_accent" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_preview, "0", 0, "preview" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_style, "1", FCVAR_ARCHIVE, "1 full, 2 corners, 3 rounded" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_history, "0.75", FCVAR_ARCHIVE, "Last seen seconds, 0 to 1" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_recoil_scale, "1", FCVAR_ARCHIVE, "Predicted punch factor, 0 to 2" );
@@ -112,6 +120,14 @@ static void Cheat_Register( void )
 {
 	static qboolean done = false;
 	if( done ) return;
+	Cvar_RegisterVariable( &z0h1xx3d_esp_outline );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_fill );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_enemies );
+	Cvar_RegisterVariable( &z0h1xx3d_chams_shade );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_box );
+	Cvar_RegisterVariable( &z0h1xx3d_menu_size );
+	Cvar_RegisterVariable( &z0h1xx3d_menu_accent );
+	Cvar_RegisterVariable( &z0h1xx3d_preview );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_style );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_history );
 	Cvar_RegisterVariable( &z0h1xx3d_recoil_scale );
@@ -180,6 +196,84 @@ static void Cheat_ClearSteamId( void )
 {
 	Cvar_DirectSet( &z0h1xx3d_steam_id, "" );
 }
+
+static qboolean overlayAvailable, overlayOpen;
+#if XASH_ANDROID && XASH_SDL
+int Android_MenuExchange( float *data, int count, uint64_t id, int active );
+void Cheat_AndroidFrame( void );
+void Cheat_AndroidFrame( void )
+{
+	static double next;
+	if( !cls.initialized || (host.realtime < next && next-host.realtime < 0.1) ) return;
+	next = host.realtime + (overlayOpen ? 0.033 : 0.075);
+	Cheat_Register();
+	static const struct { convar_t *var; float min, max; } map[] = {
+		{ &z0h1xx3d_aimbot, 0, 1 },
+		{ &z0h1xx3d_aim_fov, 1, 40 },
+		{ &z0h1xx3d_aim_smooth, 1, 20 },
+		{ &z0h1xx3d_aim_always, 0, 1 },
+		{ &z0h1xx3d_aim_visible, 0, 1 },
+		{ &z0h1xx3d_aim_target, 0, 2 },
+		{ &z0h1xx3d_aim_bone, 0, 4 },
+		{ &z0h1xx3d_silent_aim, 0, 1 },
+		{ &z0h1xx3d_silent_fov, 1, 40 },
+		{ &z0h1xx3d_silent_rage, 0, 1 },
+		{ &z0h1xx3d_silent_visible, 0, 1 },
+		{ &z0h1xx3d_silent_target, 0, 2 },
+		{ &z0h1xx3d_silent_bone, 0, 4 },
+		{ &z0h1xx3d_aim_prediction, 0, 1 },
+		{ &z0h1xx3d_aim_lead_ms, 0, 250 },
+		{ &z0h1xx3d_esp, 0, 1 },
+		{ &z0h1xx3d_esp_box, 0, 1 },
+		{ &z0h1xx3d_esp_style, 1, 3 },
+		{ &z0h1xx3d_skeleton, 0, 1 },
+		{ &z0h1xx3d_esp_lines, 0, 1 },
+		{ &z0h1xx3d_esp_names, 0, 1 },
+		{ &z0h1xx3d_esp_distance, 0, 1 },
+		{ &z0h1xx3d_esp_max_distance, 0, 500 },
+		{ &z0h1xx3d_esp_teammates, 0, 1 },
+		{ &z0h1xx3d_chams, 0, 1 },
+		{ &z0h1xx3d_esp_tags, 0, 1 },
+		{ &z0h1xx3d_fov_circle, 0, 1 },
+		{ &z0h1xx3d_bhop, 0, 1 },
+		{ &z0h1xx3d_thirdperson, 0, 1 },
+		{ &z0h1xx3d_norecoil, 0, 1 },
+		{ &z0h1xx3d_nospread, 0, 1 },
+		{ &z0h1xx3d_triggerbot, 0, 1 },
+		{ &z0h1xx3d_trigger_bone, 0, 4 },
+		{ &z0h1xx3d_trigger_ms, 40, 500 },
+		{ &z0h1xx3d_noflash, 0, 1 },
+		{ &z0h1xx3d_nosmoke, 0, 1 },
+		{ &z0h1xx3d_menu_size, 60, 140 },
+		{ &z0h1xx3d_menu_accent, 0, 3 },
+		{ &z0h1xx3d_esp_history, 0, 1 },
+		{ &z0h1xx3d_recoil_scale, 0, 2 },
+		{ &z0h1xx3d_esp_outline, 0, 1 },
+		{ &z0h1xx3d_esp_fill, 0, 1 },
+		{ &z0h1xx3d_esp_enemies, 0, 1 },
+		{ &z0h1xx3d_chams_shade, 0, 1 },
+	};
+	enum { N = sizeof(map)/sizeof(map[0]) };
+	float data[N+3];
+	uint64_t id = 0;
+	const int active = cls.state == ca_active && !cls.spectator && cl.local.health > 0 && !cl.intermission;
+	if( cls.state == ca_active && COM_IsGoldSrcProtocol(cls.net_protocol) )
+		for(int i=0;i<8;i++) id |= ((uint64_t)cls.steamid[i]) << (8*i);
+	for(int i=0;i<N;i++) data[i] = map[i].var->value;
+	data[N] = data[N+1] = data[N+2] = 0;
+	overlayAvailable = Android_MenuExchange(data,N+3,id,active) != 0;
+	overlayOpen = overlayAvailable && data[N] == 1;
+	int preview = overlayAvailable && active && data[N+1] == 1;
+	if( z0h1xx3d_preview.value != preview ) Cvar_SetValue("z0h1xx3d_preview",preview);
+	if(!overlayAvailable) return;
+	for(int i=0;i<N;i++) {
+		if(data[i]>=map[i].min && data[i]<=map[i].max && data[i]!=map[i].var->value)
+			Cvar_SetValue(map[i].var->name,data[i]);
+	}
+	if(data[N+2]==1) Cheat_RandomSteamId();
+	if(data[N+2]==2) Cheat_ClearSteamId();
+}
+#endif
 
 static int Cheat_Team( int index )
 {
@@ -2408,9 +2502,9 @@ static void Cheat_Menu( void )
 		ROW(0,"Enable silent aim",silent_aim); ROW(1,"Rage mode",silent_rage); ROW(2,"Visible only",silent_visible);
 		PICK(3,"Target",silent_target,targets,3); PICK(4,"Aim point",silent_bone,bones,5);
 		BAR(5,"Field of view",silent_fov,1,40,"%"); break;
-	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Purple chams",chams);break;
+	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Purple chams",chams); ROW(3,"Bounding box",esp_box);break;
 	case 3:
-		ROW(0,"Bounding box / ESP",esp); ROW(1,"Snap lines",esp_lines);
+		ROW(0,"Enable ESP",esp); ROW(1,"Snap lines",esp_lines);
 		BAR(2,"Max. distance",esp_max_distance,0,500," m"); ROW(3,"Nickname",esp_names);
 		ROW(4,"Distance labels",esp_distance); ROW(5,"Show teammates",esp_teammates); ROW(6,"Skeleton",skeleton);
 		Menu_Circle(781,496,6,MC_ACCENT,255);
@@ -2447,7 +2541,7 @@ static void Cheat_Menu( void )
 
 qboolean Cheat_IsMenuOpen( void )
 {
-	return menu.open && cls.key_dest == key_game && cls.state == ca_active;
+	return overlayOpen || (menu.open && cls.key_dest == key_game && cls.state == ca_active);
 }
 
 // called from IN_TouchEvent; returns true when the menu used the touch
@@ -2455,6 +2549,7 @@ qboolean Cheat_Touch( touchEventType type, int finger, float x, float y )
 {
 	float px, py;
 
+	if(overlayAvailable) return overlayOpen;
 	Cheat_Register();
 	if( cls.key_dest != key_game || cls.state != ca_active )
 	{
@@ -2733,7 +2828,7 @@ static void Cheat_DrawWorld( void )
 			Cheat_Line( refState.width * 0.5f, refState.height, pcx, py + ph, Q_max( 1.35f * ui_s, 1.2f ), r, g, b, 195 );
 		}
 
-		Cheat_DrawCornerBox( px, py, pw, ph, ui_s, r, g, b );
+		if(z0h1xx3d_esp_box.value) Cheat_DrawCornerBox( px, py, pw, ph, ui_s, r, g, b );
 
 		// Weapon badge above the box
 		if( z0h1xx3d_esp_tags.value )
@@ -2789,8 +2884,8 @@ static void Cheat_DrawWorld( void )
 		static double next;
 		if( cl.time >= next || cl.time + 1.1 < next ) {
 			next = cl.time + 1.0;
-			Con_Printf("ESP %s linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d friendly=%d range=%d projection=%d boxes=%d last=%d\n",
-				csOverlayV8 ? "V8" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
+			Con_Printf("ESP %s linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d filtered=%d range=%d projection=%d boxes=%d last=%d\n",
+				csOverlayV8 ? "V10" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
 		}
 	}
 	menu.ox = old_ox;
@@ -2803,7 +2898,7 @@ static void Cheat_DrawESP( void )
 	Cheat_Register();
 	if( cls.state != ca_active ) return;
 	Cheat_DrawWorld();
-	Cheat_Menu();
+	if(!overlayAvailable) Cheat_Menu();
 	menu.click = false;
 }
 
@@ -2910,7 +3005,7 @@ void Cheat_Aim( usercmd_t *cmd )
 		weapon != 6 && weapon != 9 && weapon != 25 && weapon != 29;
 	const qboolean live = gun && !cl.intermission && !cls.spectator &&
 		cl.local.health > 0 && cl.viewentity == cl.playernum + 1 &&
-		cls.key_dest == key_game && !menu.open;
+		cls.key_dest == key_game && !menu.open && !overlayOpen && !z0h1xx3d_preview.value;
 	static double nextShot;
 	static qboolean release;
 	if( !live || !z0h1xx3d_triggerbot.value || (cmd->buttons & IN_ATTACK) )
@@ -2926,5 +3021,5 @@ void Cheat_Aim( usercmd_t *cmd )
 		nextShot = host.realtime + bound(40.0f,z0h1xx3d_trigger_ms.value,500.0f)*0.001;
 	}
 
-	Cheat_ApplyAim( cmd );
+	if(!overlayOpen && !z0h1xx3d_preview.value) Cheat_ApplyAim( cmd );
 }

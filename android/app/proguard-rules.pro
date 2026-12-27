@@ -22,6 +22,7 @@
 
 -keep class su.xash.engine.XashActivity {
     float[] getWindowInsets();
+    float[] syncOverlay(float[], long, boolean);
     java.lang.String loadAndroidID();
     java.lang.String getAndroidID();
     void saveAndroidID(java.lang.String);
@@ -115,3 +116,7 @@
 -dontwarn javax.annotation.processing.Processor
 -dontwarn javax.annotation.processing.AbstractProcessor
 -dontwarn javax.annotation.processing.SupportedOptions
+
+-keepclassmembers class su.xash.engine.MenuOverlay$Controls {
+    @android.webkit.JavascriptInterface <methods>;
+}

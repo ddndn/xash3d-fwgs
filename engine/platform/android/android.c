@@ -34,7 +34,7 @@ struct jnimethods_s
 	jmethodID loadAndroidID;
 	jmethodID getAndroidID;
 	jmethodID saveAndroidID;
-	jmethodID getWindowInsets;
+	jmethodID getWindowInsets, syncOverlay;
 } jni;
 
 void Android_Init( void )
@@ -48,6 +48,8 @@ void Android_Init( void )
 	jni.loadAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "loadAndroidID", "()Ljava/lang/String;" );
 	jni.getAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "getAndroidID", "()Ljava/lang/String;" );
 	jni.saveAndroidID = (*jni.env)->GetMethodID( jni.env, jni.actcls, "saveAndroidID", "(Ljava/lang/String;)V" );
+	jni.syncOverlay = (*jni.env)->GetMethodID(jni.env,jni.actcls,"syncOverlay","([FJZ)[F");
+	if((*jni.env)->ExceptionCheck(jni.env)) (*jni.env)->ExceptionClear(jni.env);
 	jni.getWindowInsets = (*jni.env)->GetMethodID( jni.env, jni.actcls, "getWindowInsets", "()[F" );
 #endif // !XASH_SDL
 }
@@ -144,4 +146,28 @@ void Android_GetWindowInsets( float insets[4] )
 	jfloatArray result = (*jni.env)->CallObjectMethod( jni.env, jni.activity, jni.getWindowInsets );
 	(*jni.env)->GetFloatArrayRegion( jni.env, result, 0, 4, insets );
 	(*jni.env)->DeleteLocalRef( jni.env, result );
+}
+
+// Called on the SDL game thread. The UI exchanges numeric values only.
+int Android_MenuExchange( float *data, int count, uint64_t id, int active );
+int Android_MenuExchange( float *data, int count, uint64_t id, int active )
+{
+	JNIEnv *env=jni.env;
+	if(!env || !jni.syncOverlay || !jni.activity) return 0;
+	jfloatArray in=(*env)->NewFloatArray(env,count);
+	jfloatArray out=NULL;
+	int ok=0;
+	if(in) {
+		(*env)->SetFloatArrayRegion(env,in,0,count,data);
+		if(!(*env)->ExceptionCheck(env))
+			out=(jfloatArray)(*env)->CallObjectMethod(env,jni.activity,jni.syncOverlay,in,(jlong)id,(jboolean)active);
+		if(!(*env)->ExceptionCheck(env) && out && (*env)->GetArrayLength(env,out)==count) {
+			(*env)->GetFloatArrayRegion(env,out,0,count,data);
+			ok=1;
+		}
+	}
+	if((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok=0; }
+	if(out) (*env)->DeleteLocalRef(env,out);
+	if(in) (*env)->DeleteLocalRef(env,in);
+	return ok;
 }
