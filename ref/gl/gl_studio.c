@@ -1434,6 +1434,12 @@ static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *
 	float	*lv = (float *)g_studio.lightvalues[ptricmds[1]];
 
 	color[3] = tr.blend * 255;
+	if( RI.currententity && RI.currententity->player && g_studio.ambientlight == 192 &&
+		g_studio.shadelight == 32 && (g_studio.lightcolor[0] == 0.12f || g_studio.lightcolor[2] == 0.12f) )
+	{
+		for( int j=0;j<3;j++ ) color[j] = (byte)(255*g_studio.lightcolor[j]);
+		return;
+	}
 	R_LightLambert( g_studio.lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], lv, color );
 }
 
@@ -1964,9 +1970,9 @@ R_StudioDrawPoints
 // Saves five named bones: 0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis
 static void R_StudioCapturePlayerBones( void )
 {
-	static const char *names[5] = { "Bip01 Head", "Bip01 Neck", "Bip01 Spine2", "Bip01 Spine", "Bip01 Pelvis" };
-	matrix3x4 parts[5];
-	int found[5] = { -1, -1, -1, -1, -1 };
+	static const char *names[17] = { "Bip01 Head", "Bip01 Neck", "Bip01 Spine2", "Bip01 Spine", "Bip01 Pelvis", "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand", "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand", "Bip01 L Thigh", "Bip01 L Calf", "Bip01 L Foot", "Bip01 R Thigh", "Bip01 R Calf", "Bip01 R Foot" };
+	matrix3x4 parts[17];
+	int found[17] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 	mstudiobone_t *bones;
 
 	if( !gEngfuncs.CL_StoreStudioBones || !m_pStudioHeader || !RI.currententity || !RI.currententity->player )
@@ -1975,7 +1981,7 @@ static void R_StudioCapturePlayerBones( void )
 	bones = (mstudiobone_t *)((byte *)m_pStudioHeader + m_pStudioHeader->boneindex );
 	for( int i = 0; i < m_pStudioHeader->numbones; i++ )
 	{
-		for( int k = 0; k < 5; k++ )
+		for( int k = 0; k < 17; k++ )
 		{
 			if( !Q_stricmp( bones[i].name, names[k] ))
 				found[k] = i;
@@ -1985,11 +1991,14 @@ static void R_StudioCapturePlayerBones( void )
 	// held weapon models have no head bone, so they can't overwrite the player
 	if( found[0] < 0 ) return;
 
-	for( int k = 0; k < 5; k++ )
-		Matrix3x4_Copy( parts[k], g_studio.bonestransform[found[k] < 0 ? found[0] : found[k]] );
+	for( int k = 0; k < 17; k++ )
+		{
+			if( found[k] < 0 && k >= 5 ) memset(parts[k],0,sizeof(parts[k]));
+			else Matrix3x4_Copy( parts[k], g_studio.bonestransform[found[k] < 0 ? found[0] : found[k]] );
+		}
 	parts[0][2][3] += 3.0f; // head bone sits at the base of the skull
 
-	gEngfuncs.CL_StoreStudioBones( RI.currententity, (const float (*)[3][4])parts, 5 );
+	gEngfuncs.CL_StoreStudioBones( RI.currententity, (const float (*)[3][4])parts, 17 );
 }
 
 static void R_StudioDrawPoints( void )

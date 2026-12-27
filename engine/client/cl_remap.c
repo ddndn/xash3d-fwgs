@@ -35,7 +35,7 @@ void CL_StoreStudioBones( cl_entity_t *e, const float (*bones)[3][4], int count 
 		cl_studio_bone_positions[index][i][0] = bones[i][0][3];
 		cl_studio_bone_positions[index][i][1] = bones[i][1][3];
 		cl_studio_bone_positions[index][i][2] = bones[i][2][3];
-		cl_studio_bone_valid[index][i] = true;
+		cl_studio_bone_valid[index][i] = i < 5 || !VectorIsNull(cl_studio_bone_positions[index][i]);
 	}
 	for( int i = count; i < MAXSTUDIOBONES; i++ )
 		cl_studio_bone_valid[index][i] = false;

@@ -933,7 +933,30 @@ static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u,
 		else cl.local.lastground = clgame.pmove->onground; // world(0) or in air(-1)
 	}
 
+	// Only commit changes to the new outgoing command. Prediction replays,
+	// split substeps and spectator playback must not edit buffered commands.
+	const qboolean currentShot = runfuncs && !cls.spectator && !cls.demoplayback &&
+		random_seed == (unsigned int)cls.netchan.outgoing_sequence &&
+		u == &cl.commands[random_seed & CL_UPDATE_MASK].cmd &&
+		cl.local.health > 0 && cls.key_dest == key_game &&
+		Cvar_VariableValue( "z0h1xx3d_nospread" ) != 0.0f;
+	const float beforePitch = cmd.viewangles[PITCH], beforeYaw = cmd.viewangles[YAW];
 	clgame.dllFuncs.pfnPostRunCmd( from, to, &cmd, runfuncs, *time, random_seed );
+	if( currentShot )
+	{
+		float dp = cmd.viewangles[PITCH] - beforePitch;
+		float dy = cmd.viewangles[YAW] - beforeYaw;
+		if( (dp != 0 || dy != 0) && fabsf( dp ) <= 45.0f && fabsf( dy ) <= 90.0f )
+		{
+			float delta = dy * 0.01745329252f;
+			float fwd = u->forwardmove, side = u->sidemove;
+			u->viewangles[PITCH] = bound( -89.0f, u->viewangles[PITCH] + dp, 89.0f );
+			u->viewangles[YAW] += dy;
+			u->forwardmove = fwd * cosf( delta ) - side * sinf( delta );
+			u->sidemove = fwd * sinf( delta ) + side * cosf( delta );
+		}
+	}
+
 
 	*time += (double)cmd.msec / 1000.0;
 }

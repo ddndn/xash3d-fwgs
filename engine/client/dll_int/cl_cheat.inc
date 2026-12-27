@@ -34,13 +34,15 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", 0, "0 enemies, 1 teammates, 2
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", 0, "silent aim requires a clear line of sight" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", 0, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", 0, "automatic jump while grounded" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_USERINFO, "request zero spread on test server" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", 0, "compensate predicted CS bullet spread" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", 0, "trigger_bone" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_ms, "120", 0, "trigger_ms" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_skeleton, "0", 0, "skeleton" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_thirdperson, "0", 0, "thirdperson" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_triggerbot, "0", 0, "fire on enemy under crosshair" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_chams, "0", 0, "studio player tint" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_noflash, "0", 0, "hide white flash fades" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_nosmoke, "0", 0, "skip smoke grenade clouds" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_rcs, "0", 0, "apply recoil compensation" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_rcs_strength, "1", 0, "recoil multiplier 0.1 to 5" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_norecoil, "0", 0, "remove view punch" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_btn_x, "0.20", FCVAR_ARCHIVE, "open button horizontal position (0-1)" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_btn_y, "0.01", FCVAR_ARCHIVE, "open button vertical position (0-1)" );
@@ -131,12 +133,14 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_silent_target );
 	Cvar_RegisterVariable( &z0h1xx3d_bhop );
 	Cvar_RegisterVariable( &z0h1xx3d_nospread );
+	Cvar_RegisterVariable( &z0h1xx3d_trigger_bone );
+	Cvar_RegisterVariable( &z0h1xx3d_trigger_ms );
+	Cvar_RegisterVariable( &z0h1xx3d_skeleton );
+	Cvar_RegisterVariable( &z0h1xx3d_thirdperson );
 	Cvar_RegisterVariable( &z0h1xx3d_triggerbot );
 	Cvar_RegisterVariable( &z0h1xx3d_chams );
 	Cvar_RegisterVariable( &z0h1xx3d_noflash );
 	Cvar_RegisterVariable( &z0h1xx3d_nosmoke );
-	Cvar_RegisterVariable( &z0h1xx3d_rcs );
-	Cvar_RegisterVariable( &z0h1xx3d_rcs_strength );
 	Cvar_RegisterVariable( &z0h1xx3d_norecoil );
 	Cvar_RegisterVariable( &z0h1xx3d_btn_x );
 	Cvar_RegisterVariable( &z0h1xx3d_btn_y );
@@ -264,6 +268,13 @@ static qboolean Cheat_AimPoint( int i, int bone, vec3_t out )
 
 // Pick the smallest angular error inside FOV. Returns pitch/yaw deltas from cl.viewangles.
 // Bone is a studio bone index (0-15). Target mode: 0 enemies, 1 teammates, 2 all.
+extern float cl_menu_fov_y;
+static float Menu_ConeHalf( float degrees )
+{
+	float half = bound(1.0f,cl_menu_fov_y,175.0f)*(float)M_PI/360;
+	return Q_min(degrees*(float)M_PI/360,atanf(0.4f*tanf(half)));
+}
+
 static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requireVisible, float *dp, float *dy )
 {
 	vec3_t eye, point, direction;
@@ -275,7 +286,9 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 	if( targetMode < 0 || targetMode > 2 ) targetMode = 0;
 	localTeam = (float)Cheat_Team( self );
 	if( targetMode != 2 && localTeam == 0.0f ) return false;
-	fov *= 0.5f; // FOV 1 = 0.5 degrees
+	vec3_t forward;
+	AngleVectors(cl.viewangles,forward,NULL,NULL);
+	fov = Menu_ConeHalf(fov);
 	best = fov * fov;
 
 	for( int i = 1; i <= cl.maxclients; i++ )
@@ -305,7 +318,9 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 		if( VectorLength( direction ) < 1.0f ) continue;
 		pitch = Cheat_Wrap( -atan2f( direction[2], sqrtf( direction[0] * direction[0] + direction[1] * direction[1] )) * 180.0f / (float)M_PI - cl.viewangles[PITCH] );
 		yaw = Cheat_Wrap( atan2f( direction[1], direction[0] ) * 180.0f / (float)M_PI - cl.viewangles[YAW] );
-		score = pitch * pitch + yaw * yaw;
+		float dot = DotProduct(direction,forward)/VectorLength(direction);
+		score = acosf(bound(-1.0f,dot,1.0f));
+		score *= score;
 		if( score > best ) continue;
 		best = score;
 		*dp = pitch;
@@ -360,10 +375,8 @@ static void Cheat_Box( float x, float y, float w, float h, float t, int r, int g
 static void Cheat_Circle( float fov, int bone, qboolean silent )
 {
 	float dp, dy;
-	float half = ( cl.local.scr_fov > 1.0f ? cl.local.scr_fov : 90.0f ) * 0.5f;
-	float cx = refState.width * 0.5f, cy = refState.height * 0.5f;
-	float radius = tan( fov * 0.5f * M_PI / 180.0f ) / tan( half * M_PI / 180.0f ) * cx;
-	radius = bound( 4.0f, radius, cy - 4.0f ); // wide cones stay visible
+	float cx = refState.width*0.5f, cy = refState.height*0.5f;
+	float radius = cy*tanf(Menu_ConeHalf(fov))/tanf(bound(1.0f,cl_menu_fov_y,175.0f)*(float)M_PI/360);
 	qboolean hit = silent
 		? Cheat_Target( fov, bone, (int)z0h1xx3d_silent_target.value, z0h1xx3d_silent_visible.value != 0.0f, &dp, &dy )
 		: Cheat_Target( fov, bone, (int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0.0f, &dp, &dy );
@@ -380,10 +393,10 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 
 // ---------------- menu ----------------
 
-#define MENU_W            900.0f
+#define MENU_W            960.0f
 #define MENU_H            540.0f
-#define MENU_RADIUS       14.0f
-#define MENU_SIDEBAR_W    220.0f
+#define MENU_RADIUS       19.0f
+#define MENU_SIDEBAR_W    192.0f
 #define MENU_TOPBAR_H     74.0f
 #define MENU_CONTENT_X    ( MENU_SIDEBAR_W + 24.0f )
 #define MENU_CONTENT_W    ( MENU_W - MENU_SIDEBAR_W - 48.0f )
@@ -391,37 +404,37 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 #define MENU_CARD_RAD     10.0f
 #define MENU_NAV_X        12.0f
 #define MENU_NAV_W        ( MENU_SIDEBAR_W - 24.0f )
-#define MENU_NAV_H        42.0f
-#define MENU_NAV_Y0       94.0f
-#define MENU_NAV_GAP      6.0f
+#define MENU_NAV_H        54.0f
+#define MENU_NAV_Y0       122.0f
+#define MENU_NAV_GAP      7.0f
 #define MENU_ARC_SEGS     12
 #define MENU_CIR_SEGS     32
-#define MENU_BTN_W        240.0f
+#define MENU_BTN_W        180.0f
 #define MENU_BTN_H        50.0f
 #define MENU_BTN_HOLD_SEC 3.0
 #define MENU_BTN_SLOP     18.0f
 
 // Dark red palette
-#define MC_BG_MAIN        18,  17,  23
-#define MC_BG_SIDEBAR     23,  22,  28
-#define MC_BG_CARD        25,  24,  30
-#define MC_BG_INPUT       24,  23,  29
-#define MC_BG_POPUP       29,  28,  35
-#define MC_BORDER_WIN     44,  43,  51
-#define MC_BORDER_DIV     36,  35,  42
-#define MC_BORDER_CARD    40,  39,  47
-#define MC_BORDER_INPUT   48,  47,  56
-#define MC_ACCENT         245, 58,  64
-#define MC_ACCENT_HOVER   220, 62,  68
-#define MC_ACCENT_TINT    42,  21,  26
-#define MC_ACCENT_BORDER  76,  31,  37
-#define MC_TEXT_PRI       240, 240, 245
-#define MC_TEXT_SEC       188, 188, 198
-#define MC_TEXT_MUTED     126, 126, 138
-#define MC_SWITCH_OFF     56,  58,  68
-#define MC_SWITCH_OFF_BD  72,  74,  86
-#define MC_SWITCH_KNOB_OF 154, 158, 170
-#define MC_SLIDER_TRACK   52,  52,  60
+#define MC_BG_MAIN        16, 19, 28
+#define MC_BG_SIDEBAR     20, 24, 35
+#define MC_BG_CARD        26, 32, 46
+#define MC_BG_INPUT       17, 22, 33
+#define MC_BG_POPUP       34, 43, 59
+#define MC_BORDER_WIN     56, 66, 86
+#define MC_BORDER_DIV     41, 49, 66
+#define MC_BORDER_CARD    48, 59, 79
+#define MC_BORDER_INPUT   56, 69, 92
+#define MC_ACCENT         112, 209, 255
+#define MC_ACCENT_HOVER   102, 239, 201
+#define MC_ACCENT_TINT    36, 47, 79
+#define MC_ACCENT_BORDER  68, 94, 155
+#define MC_TEXT_PRI       243, 246, 255
+#define MC_TEXT_SEC       206, 215, 232
+#define MC_TEXT_MUTED     148, 164, 191
+#define MC_SWITCH_OFF     56, 67, 89
+#define MC_SWITCH_OFF_BD  70, 84, 107
+#define MC_SWITCH_KNOB_OF 198, 208, 226
+#define MC_SLIDER_TRACK   57, 71, 93
 
 static struct
 {
@@ -1964,111 +1977,76 @@ static qboolean Menu_Inside( float x, float y, float w, float h )
 	return mx >= x && mx <= x + w && my >= y && my <= y + h;
 }
 
-static void Menu_Card( float x, float y, float h, const char *heading, int icon_id )
+// Row centers are also the touch anchors. Keep adjacent hit areas disjoint.
+static void Menu_Panel( float x, float y, float w, float h, const char *label, int id )
 {
-	float icx = x + 28.0f;
-	float icy = y + 27.0f;
-
-	Menu_RoundRect( x, y, MENU_CONTENT_W, h, MENU_CARD_RAD, MC_BG_CARD, 255 );
-	Menu_RoundBorder( x, y, MENU_CONTENT_W, h, MENU_CARD_RAD, 1.0f, MC_BORDER_CARD, 255 );
-
-	if( icon_id == 0 )
-		Menu_IconTarget( icx, icy, 6.8f, MC_ACCENT, 255 );
-	else if( icon_id == 1 )
-		Menu_IconEye( icx, icy, 8.6f, 5.4f, true, MC_ACCENT, 255 );
-	else if( icon_id == 2 )
-		Menu_IconEye( icx, icy, 8.6f, 5.4f, false, MC_ACCENT, 255 );
-	else if( icon_id == 3 )
-		Menu_IconMovement( icx, icy, 7.6f, MC_ACCENT, 255 );
-	else
-		Menu_IconSliders( icx, icy, 7.4f, MC_ACCENT, 255 );
-
-	Menu_TextEx( x + 46.0f, icy, heading, true, 15.5f, 0, MC_TEXT_PRI, 255 );
+	Menu_RoundRect( x, y, w, h, 15, MC_BG_CARD, 255 );
+	Menu_RoundBorder( x, y, w, h, 15, 1, MC_BORDER_CARD, 255 );
+	if( id == 0 ) Menu_IconTarget( x+28, y+27, 8, MC_ACCENT, 255 );
+	else if( id == 1 ) Menu_IconEye( x+28, y+27, 11, 7, true, 169,157,255,255 );
+	else if( id == 2 ) Menu_IconEye( x+28, y+27, 11, 7, false, MC_ACCENT,255 );
+	else if( id == 3 ) Menu_IconMovement( x+28,y+27,9,MC_ACCENT,255 );
+	else Menu_IconSliders( x+28,y+27,9,MC_ACCENT,255 );
+	Menu_TextEx( x+50,y+27,label,true,17,0,MC_TEXT_PRI,255 );
+	Menu_Fill( x+18,y+53,w-36,1,MC_BORDER_CARD,255 );
 }
 
-static void Menu_ToggleCol( float x, float y, float hit_w, const char *label, convar_t *var )
+static void Menu_SwitchRow( float x, float y, float w, const char *label, convar_t *v )
 {
-	qboolean on = var->value != 0.0f;
-	float sw = 40.0f, sh = 21.0f;
-	float sy = y + 14.0f;
-	float kr = 8.0f;
-	float kx, ky;
-
-	if( menu.click && Menu_Inside( x - 6.0f, y - 10.0f, hit_w + 12.0f, 52.0f ))
+	if( menu.click && Menu_Inside( x-4,y-23,w+8,46 ))
 	{
-		Cvar_SetValue( var->name, on ? 0.0f : 1.0f );
-		on = var->value != 0.0f;
+		Cvar_SetValue( v->name, v->value ? 0 : 1 );
 		menu.click = false;
 	}
-
-	kx = on ? ( x + sw - 2.5f - kr ) : ( x + 2.5f + kr );
-	ky = sy + sh * 0.5f;
-
-	Menu_TextEx( x, y, label, false, 12.0f, 0, MC_TEXT_SEC, 255 );
-
-	if( on )
+	Menu_TextEx( x,y,label,false,15,0,MC_TEXT_SEC,255 );
+	float right = x+w;
+	if( v->value )
 	{
-		// Soft red glow around enabled switch
-		Menu_RoundRect( x - 1.5f, sy - 1.5f, sw + 3.0f, sh + 3.0f, ( sh + 3.0f ) * 0.5f, MC_ACCENT, 34 );
-		Menu_RoundRect( x, sy, sw, sh, sh * 0.5f, MC_ACCENT, 255 );
-		Menu_Circle( kx, ky + 0.5f, kr + 0.3f, 0, 0, 0, 48 );
-		Menu_Circle( kx, ky, kr, 255, 255, 255, 255 );
+		Menu_RoundRect( right-42,y-12,42,24,12,MC_ACCENT,255 );
+		Menu_Circle( right-12,y,8,12,44,38,255 );
 	}
 	else
 	{
-		Menu_RoundRect( x, sy, sw, sh, sh * 0.5f, MC_SWITCH_OFF, 255 );
-		Menu_RoundBorder( x, sy, sw, sh, sh * 0.5f, 0.8f, MC_SWITCH_OFF_BD, 255 );
-		Menu_Circle( kx, ky, kr - 0.5f, MC_SWITCH_KNOB_OF, 255 );
+		Menu_RoundRect( right-42,y-12,42,24,12,MC_SWITCH_OFF,255 );
+		Menu_Circle( right-30,y,8,MC_SWITCH_KNOB_OF,255 );
 	}
 }
 
-static void Menu_SliderCol( float x, float y, float w, const char *label, convar_t *var,
-	float lo, float hi, const char *suffix, int slider_id )
+static void Menu_Range( float x,float y,float w,const char *label,convar_t *v,
+	float lo,float hi,const char *unit,int id )
 {
-	float ty = y + 24.5f;
-	float th = 5.0f;
-	float kr = 7.2f;
-	float frac, kx, ky;
-	const float precision = var == &z0h1xx3d_rcs_strength ? 10.0f : 1.0f;
-
-	if( menu.click && Menu_Inside( x - 8.0f, y + 10.0f, w + 16.0f, 34.0f ))
+	float step = 1.0f;
+	if( menu.click && Menu_Inside( x-6,y-4,w+12,30 ))
 	{
-		menu.active_slider = slider_id;
+		menu.active_slider = id;
 		menu.click = false;
 	}
-	if( menu.down && menu.active_slider == slider_id )
+	if( menu.active_slider == id )
 	{
-		float mx = ( menu.x - menu.ox ) / menu.scale;
-		frac = bound( 0.0f, ( mx - x ) / w, 1.0f );
-		Cvar_SetValue( var->name, floorf( ( lo + ( hi - lo ) * frac ) * precision + 0.5f ) / precision);
+		float p = bound( 0.0f, ((menu.x-menu.ox)/menu.scale-x)/w, 1.0f );
+		float value = floorf( (lo+(hi-lo)*p)*step+0.5f ) / step;
+		if( fabsf( value-v->value ) > 0.001f ) Cvar_SetValue( v->name,value );
+		if( !menu.down ) menu.active_slider = -1;
 	}
-
-	frac = bound( 0.0f, ( var->value - lo ) / ( hi - lo ), 1.0f );
-	kx = x + w * frac;
-	ky = ty + th * 0.5f;
-
-	Menu_TextEx( x, y, va( precision > 1.0f ? "%s: %.1f%s" : "%s: %.0f%s", label, var->value, suffix ),
-		false, 12.2f, 0, MC_TEXT_SEC, 255 );
-
-	Menu_RoundRect( x, ty, w, th, th * 0.5f, MC_SLIDER_TRACK, 255 );
-	if( w * frac > 1.0f )
-		Menu_RoundRect( x, ty, Q_max( w * frac, th ), th, th * 0.5f, MC_ACCENT, 255 );
-
-	// Subtle glow halo and crisp red knob
-	Menu_Circle( kx, ky, kr + 2.4f, MC_ACCENT, 38 );
-	Menu_Circle( kx, ky, kr, MC_ACCENT, 255 );
+	float t = bound( 0.0f,(v->value-lo)/(hi-lo),1.0f );
+	Menu_TextEx( x,y-11,label,false,14,0,MC_TEXT_SEC,255 );
+	Menu_TextEx( x+w,y-11,va( step > 1 ? "%.1f%s" : "%.0f%s",v->value,unit ),true,14,2,MC_ACCENT,255 );
+	Menu_RoundRect( x,y+8,w,5,2.5f,MC_SLIDER_TRACK,255 );
+	if( w*t > 5 ) Menu_RoundRect( x,y+8,w*t,5,2.5f,MC_ACCENT,255 );
+	Menu_Circle( x+w*t,y+10.5f,11,MC_ACCENT,35 );
+	Menu_Circle( x+w*t,y+10.5f,6.7f,MC_ACCENT,255 );
 }
 
 static void Menu_ComboCol( float x, float y, float w, const char *label, convar_t *var,
 	const char **names, int count, int combo_id )
 {
 	int value = bound( 0, (int)var->value, count - 1 );
-	float bh = 32.0f;
-	float by = y + 11.0f;
-	float item_h = 18.0f;
+	float bh = 38.0f;
+	float by = y - 19.0f;
+	float item_h = 42.0f;
 	qboolean is_open = ( menu.open_combo == combo_id );
 
-	if( menu.click && Menu_Inside( x, by, w, bh ))
+	if( menu.click && Menu_Inside( x-140, by-4, w+144, bh+8 ))
 	{
 		if( is_open )
 		{
@@ -2083,14 +2061,14 @@ static void Menu_ComboCol( float x, float y, float w, const char *label, convar_
 		menu.click = false;
 	}
 
-	Menu_TextEx( x, y, label, false, 12.2f, 0, MC_TEXT_SEC, 255 );
+	Menu_TextEx( x-144, y, label, false, 15, 0, MC_TEXT_SEC, 255 );
 	Menu_RoundRect( x, by, w, bh, 6.0f, MC_BG_INPUT, 255 );
 	if( is_open )
 		Menu_RoundBorder( x, by, w, bh, 6.0f, 1.2f, MC_ACCENT_HOVER, 255 );
 	else
 		Menu_RoundBorder( x, by, w, bh, 6.0f, 1.0f, MC_BORDER_INPUT, 255 );
 
-	Menu_TextEx( x + 12.0f, by + bh * 0.5f, names[value], false, 12.8f, 0, MC_TEXT_PRI, 255 );
+	Menu_TextEx( x + 12.0f, by + bh * 0.5f, names[value], false, 14.5f, 0, MC_TEXT_PRI, 255 );
 	Menu_Chevron( x + w - 15.0f, by + bh * 0.5f, 4.2f, 4.0f, is_open, 1.4f,
 		is_open ? 240 : 152, is_open ? 240 : 154, is_open ? 245 : 166, 255 );
 
@@ -2147,11 +2125,11 @@ static void Menu_DrawOpenPopup( void )
 		{
 			Menu_RoundRect( px + 4.0f, iy + 3.0f, pw - 8.0f, ih - 6.0f, 5.0f, MC_ACCENT_TINT, 255 );
 			Menu_Circle( px + 14.0f, iy + ih * 0.5f, 3.0f, MC_ACCENT, 255 );
-			Menu_TextEx( px + 24.0f, iy + ih * 0.5f, menu_popup.names[i], false, 12.8f, 0, MC_TEXT_PRI, 255 );
+			Menu_TextEx( px + 24.0f, iy + ih * 0.5f, menu_popup.names[i], false, 14.5f, 0, MC_TEXT_PRI, 255 );
 		}
 		else
 		{
-			Menu_TextEx( px + 24.0f, iy + ih * 0.5f, menu_popup.names[i], false, 12.8f, 0, MC_TEXT_SEC, 255 );
+			Menu_TextEx( px + 24.0f, iy + ih * 0.5f, menu_popup.names[i], false, 14.5f, 0, MC_TEXT_SEC, 255 );
 		}
 	}
 }
@@ -2206,15 +2184,15 @@ static void Menu_NavItem( int idx, const char *label, float y )
 	}
 
 	if( idx == 0 )
-		Menu_IconTarget( icx, icy, 6.2f, active ? 245 : 178, active ? 58 : 178, active ? 64 : 188, 255 );
+		Menu_IconTarget( icx, icy, 6.2f, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
 	else if( idx == 1 )
-		Menu_IconEye( icx, icy, 8.0f, 5.0f, false, active ? 245 : 178, active ? 58 : 178, active ? 64 : 188, 255 );
+		Menu_IconEye( icx, icy, 8.0f, 5.0f, false, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
 	else if( idx == 2 )
-		Menu_IconMovement( icx, icy, 7.2f, active ? 245 : 178, active ? 58 : 178, active ? 64 : 188, 255 );
+		Menu_IconMovement( icx, icy, 7.2f, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
 	else
-		Menu_IconSliders( icx, icy, 6.8f, active ? 245 : 178, active ? 58 : 178, active ? 64 : 188, 255 );
+		Menu_IconSliders( icx, icy, 6.8f, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
 
-	Menu_TextEx( MENU_NAV_X + 40.0f, icy, label, false, 14.0f, 0,
+	Menu_TextEx( MENU_NAV_X + 40.0f, icy, label, active, 15.5f, 0,
 		active ? 240 : 182, active ? 240 : 182, active ? 245 : 194, 255 );
 }
 
@@ -2239,7 +2217,7 @@ static void Menu_RightChevron( float cx, float cy, float hw, float hh, float thi
 static void Menu_GetButtonRect( float *bx, float *by, float *bw, float *bh, float *out_scale )
 {
 	float W = refState.width, H = refState.height;
-	float s = Q_min( W / MENU_W, H / MENU_H ) * 0.90f;
+	float s = Q_min( W / MENU_W, H / MENU_H ) * 0.94f;
 	float w = MENU_BTN_W * s;
 	float h = MENU_BTN_H * s;
 	float max_x = Q_max( 0.0f, W - w );
@@ -2332,7 +2310,7 @@ static void Menu_DrawOpenButton( void )
 	Menu_RoundRect( 3.5f, 3.5f, w - 7.0f, h - 7.0f, ( h - 7.0f ) * 0.5f, MC_BG_CARD, 255 );
 	Menu_RoundBorder( 3.5f, 3.5f, w - 7.0f, h - 7.0f, ( h - 7.0f ) * 0.5f, 0.8f, MC_ACCENT_BORDER, 200 );
 
-	// Left red lightning bolt icon with glow
+	// Left lightning bolt icon with glow
 	Menu_IconBolt( 27.0f, 25.0f, 10.5f, MC_ACCENT, 255, true );
 
 	// Title and subtitle row
@@ -2342,8 +2320,8 @@ static void Menu_DrawOpenButton( void )
 	else
 		Menu_TextEx( 48.0f, 33.5f, "OPEN MENU", false, 9.0f, 0, MC_TEXT_MUTED, 255 );
 
-	// Right red chevron
-	Menu_RightChevron( 218.0f, 25.0f, 3.0f, 4.8f, 1.75f, MC_ACCENT, 255 );
+	// Right chevron
+	Menu_RightChevron( 157.0f, 25.0f, 3.0f, 4.8f, 1.75f, MC_ACCENT, 255 );
 
 	// Hold-to-move progress indicator / active drag border
 	if( menu.btn_dragging )
@@ -2365,19 +2343,18 @@ static void Menu_DrawOpenButton( void )
 
 static void Cheat_Menu( void )
 {
-	static const char *nav_labels[] = { "Aimbot & Silent", "ESP", "Movement", "Misc" };
-	static const char *nav_cats[] = { "Combat", "Visuals", "Player", "General" };
+	static const char *nav_labels[] = { "Aim", "Visuals", "Movement", "Misc" };
+	static const char *titles[] = { "Aim settings", "Player visuals", "Movement", "Miscellaneous" };
 	static const char *bones[] = { "Head", "Neck", "Chest", "Stomach", "Pelvis" };
 	static const char *targets[] = { "Enemies", "Teammates", "Both" };
 	float W = refState.width, H = refState.height;
-	float sx, sy, cw, cx;
+	const float a = 236, b = 604;
 
-	menu.scale = Q_min( W / MENU_W, H / MENU_H ) * 0.90f;
+	menu.scale = Q_min( W / MENU_W, H / MENU_H ) * 0.94f;
 	menu.ox = ( W - MENU_W * menu.scale ) * 0.5f;
 	menu.oy = ( H - MENU_H * menu.scale ) * 0.5f;
 
-	if( !menu.down )
-		menu.active_slider = -1;
+	if( menu.click ) menu.active_slider = -1;
 
 	if( !menu.open )
 	{
@@ -2402,9 +2379,8 @@ static void Cheat_Menu( void )
 		menu.click = false;
 	}
 
-	// Tap minimize/close buttons in top-right or outside panel to close
-	if( menu.click && ( Menu_Inside( MENU_W - 102.0f, 16.0f, 30.0f, 40.0f )
-		|| Menu_Inside( MENU_W - 44.0f, 16.0f, 30.0f, 40.0f )
+	// Close on the single visible button or outside the panel.
+	if( menu.click && ( Menu_Inside( 882,12,58,58 )
 		|| !Menu_Inside( -8.0f, -8.0f, MENU_W + 16.0f, MENU_H + 16.0f )))
 	{
 		menu.open = false;
@@ -2428,120 +2404,92 @@ static void Cheat_Menu( void )
 	Menu_RoundRectEx( 0.0f, 0.0f, MENU_SIDEBAR_W, MENU_H, MENU_RADIUS,
 		true, false, false, true, MC_BG_SIDEBAR, 255 );
 
-	// Hairline dividers (sidebar right edge & top bar bottom edge)
-	Menu_Fill( MENU_SIDEBAR_W, 0.0f, 1.0f, MENU_H, MC_BORDER_DIV, 255 );
-	Menu_Fill( MENU_SIDEBAR_W + 1.0f, MENU_TOPBAR_H, MENU_W - MENU_SIDEBAR_W - 1.0f, 1.0f, MC_BORDER_DIV, 255 );
-
-	// Sidebar brand header (red lightning bolt + title + version)
-	Menu_IconBolt( 34.0f, 38.0f, 14.5f, MC_ACCENT, 255, true );
-	Menu_TextEx( 60.0f, 30.5f, "z0h1xx3D", true, 17.5f, 0, MC_TEXT_PRI, 255 );
-	Menu_TextEx( 60.0f, 50.0f, "version :2.0.0", false, 11.0f, 0, MC_TEXT_MUTED, 255 );
-
-	// Sidebar navigation items
-	for( int i = 0; i < 4; i++ )
-		Menu_NavItem( i, nav_labels[i], MENU_NAV_Y0 + i * ( MENU_NAV_H + MENU_NAV_GAP ));
-
-	// Top-right window controls (minimize, square, close)
-	Menu_LineCap( MENU_W - 92.0f, 37.0f, MENU_W - 80.0f, 37.0f, 1.5f, MC_TEXT_SEC, 255 );
-	Menu_RoundBorder( MENU_W - 62.0f, 31.0f, 12.0f, 12.0f, 1.5f, 1.3f, MC_TEXT_SEC, 255 );
-	Menu_LineCap( MENU_W - 33.0f, 31.5f, MENU_W - 22.0f, 42.5f, 1.5f, MC_TEXT_SEC, 255 );
-	Menu_LineCap( MENU_W - 22.0f, 31.5f, MENU_W - 33.0f, 42.5f, 1.5f, MC_TEXT_SEC, 255 );
-
-	// Breadcrumb header (Category -> Active Tab)
+	Menu_Fill( 192,0,1,540,MC_BORDER_DIV,255 );
+	Menu_RoundRect( 19,24,38,38,11,MC_ACCENT,255 );
+	Menu_LineCap( 30,35,46,35,3,MC_BG_MAIN,255 );
+	Menu_LineCap( 46,35,30,51,3,MC_BG_MAIN,255 );
+	Menu_LineCap( 30,51,46,51,3,MC_BG_MAIN,255 );
+	Menu_TextEx( 68,43,"z0h1xx3D",true,19,0,MC_TEXT_PRI,255 );
+	for( int j=0;j<32;j++ )
+		Menu_Fill(216+22*j,71,22,2,112+j*2,209-j*3,255,215);
+	Menu_TextEx( 23,99,"MODULES",true,12,0,MC_TEXT_MUTED,255 );
+	for( int i=0; i<4; ++i )
+		Menu_NavItem( i,nav_labels[i],MENU_NAV_Y0+i*(MENU_NAV_H+MENU_NAV_GAP) );
+	for( int j=0;j<18;j++ )
 	{
-		float cat_w = Menu_TextWidth( nav_cats[menu.tab], true, 14.5f );
-		Menu_TextEx( MENU_CONTENT_X, 103.0f, nav_cats[menu.tab], true, 14.5f, 0, MC_TEXT_PRI, 255 );
-		Menu_IconArrowRight( MENU_CONTENT_X + cat_w + 18.0f, 103.0f, 6.0f, 4.0f, MC_TEXT_MUTED, 255 );
-		Menu_TextEx( MENU_CONTENT_X + cat_w + 36.0f, 103.0f, nav_labels[menu.tab], true, 14.5f, 0, MC_TEXT_PRI, 255 );
+		float y=431-16*sinf(j*0.44f)-j*1.3f;
+		Menu_Line(21+j*7,y,33+j*7,y-16,2,112+j*4,209-j*5,255,60+j*6);
 	}
-
+	Menu_Fill( 20,460,152,1,MC_BORDER_DIV,255 );
+	Menu_Circle( 29,492,8,MC_ACCENT,34 );
+	Menu_Circle( 29,492,4,MC_ACCENT,255 );
+	Menu_TextEx( 46,492,"Xash3D FWGS",true,14,0,MC_TEXT_SEC,255 );
+	Menu_TextEx( 218,42,titles[menu.tab],true,25,0,MC_TEXT_PRI,255 );
+	Menu_RoundRect( 891,21,40,40,12,MC_BG_CARD,255 );
+	Menu_LineCap( 905,35,917,47,2,MC_TEXT_SEC,255 );
+	Menu_LineCap( 917,35,905,47,2,MC_TEXT_SEC,255 );
 	menu_popup.active = false;
-	cx = MENU_CONTENT_X + MENU_CARD_PAD;
-
 	if( menu.tab == 0 )
 	{
-		// Card 1: Aimbot Configuration
-		float c1y = 132.0f;
-		float r1y = c1y + 62.0f;
-		float r2y = c1y + 120.0f;
-		Menu_Card( MENU_CONTENT_X, c1y, 212.0f, "Aimbot Configuration", 0 );
-
-		Menu_ToggleCol( cx + 0.0f,   r1y, 88.0f,  "Enable Aimbot",        &z0h1xx3d_aimbot );
-		Menu_ToggleCol( cx + 112.0f, r1y, 108.0f, "Aim Without Firing",   &z0h1xx3d_aim_always );
-		Menu_ToggleCol( cx + 244.0f, r1y, 86.0f,  "Predict Target",       &z0h1xx3d_aim_prediction );
-		Menu_ToggleCol( cx + 354.0f, r1y, 114.0f, "Visible Targets Only", &z0h1xx3d_aim_visible );
-		Menu_ToggleCol( cx + 492.0f, r1y, 102.0f, "Show FOV Circles",     &z0h1xx3d_fov_circle );
-
-		Menu_SliderCol( cx + 0.0f,   r2y, 134.0f, "FOV",     &z0h1xx3d_aim_fov,     1.0f, 90.0f,  "",    0 );
-		Menu_SliderCol( cx + 154.0f, r2y, 134.0f, "Smooth",  &z0h1xx3d_aim_smooth,  1.0f, 20.0f,  "",    1 );
-		Menu_SliderCol( cx + 308.0f, r2y, 134.0f, "Predict", &z0h1xx3d_aim_lead_ms, 0.0f, 250.0f, " ms", 2 );
-		Menu_ComboCol ( cx + 462.0f, r2y, 134.0f, "Target Mode", &z0h1xx3d_aim_target, targets, 3, 0 );
-		Menu_ComboCol ( cx + 0.0f, r2y + 48.0f, 134.0f, "Aim Bone", &z0h1xx3d_aim_bone, bones, 5, 3 );
-
-		// Card 2: Silent Aim Configuration
-		float c2y = 358.0f;
-		float s1y = c2y + 62.0f;
-		float s2y = c2y + 120.0f;
-		Menu_Card( MENU_CONTENT_X, c2y, 168.0f, "Silent Aim Configuration", 1 );
-
-		Menu_ToggleCol( cx + 0.0f,   s1y, 116.0f, "Enable Silent Aim",    &z0h1xx3d_silent_aim );
-		Menu_ToggleCol( cx + 154.0f, s1y, 92.0f,  "Rage Mode",            &z0h1xx3d_silent_rage );
-		Menu_ToggleCol( cx + 308.0f, s1y, 102.0f, "Predict Target",       &z0h1xx3d_aim_prediction );
-		Menu_ToggleCol( cx + 462.0f, s1y, 118.0f, "Visible Targets Only", &z0h1xx3d_silent_visible );
-
-		Menu_SliderCol( cx + 0.0f,   s2y, 134.0f, "Silent FOV", &z0h1xx3d_silent_fov,  1.0f, 90.0f,  "",    10 );
-		Menu_SliderCol( cx + 154.0f, s2y, 134.0f, "Predict",    &z0h1xx3d_aim_lead_ms, 0.0f, 250.0f, " ms", 11 );
-		Menu_ComboCol ( cx + 308.0f, s2y, 134.0f, "Aim At",      &z0h1xx3d_silent_bone,   bones,  5, 4 );
-		Menu_ComboCol ( cx + 462.0f, s2y, 134.0f, "Target Type", &z0h1xx3d_silent_target, targets, 3, 2 );
+		Menu_Panel( 216,82,352,350,"Aimbot",0 );
+		Menu_Panel( 584,82,352,350,"Silent aim",1 );
+		Menu_SwitchRow( a,161,312,"Enable aimbot",&z0h1xx3d_aimbot );
+		Menu_SwitchRow( b,161,312,"Enable silent aim",&z0h1xx3d_silent_aim );
+		Menu_SwitchRow( a,208,312,"Aim without firing",&z0h1xx3d_aim_always );
+		Menu_SwitchRow( b,208,312,"Rage mode",&z0h1xx3d_silent_rage );
+		Menu_SwitchRow( a,255,312,"Visible only",&z0h1xx3d_aim_visible );
+		Menu_SwitchRow( b,255,312,"Visible only",&z0h1xx3d_silent_visible );
+		Menu_ComboCol( a+144,302,168,"Target",&z0h1xx3d_aim_target,targets,3,0 );
+		Menu_ComboCol( b+144,302,168,"Target",&z0h1xx3d_silent_target,targets,3,2 );
+		Menu_ComboCol( a+144,349,168,"Aim point",&z0h1xx3d_aim_bone,bones,5,3 );
+		Menu_ComboCol( b+144,349,168,"Aim point",&z0h1xx3d_silent_bone,bones,5,4 );
+		Menu_Range( a,399,142,"FOV",&z0h1xx3d_aim_fov,1,90," deg",0 );
+		Menu_Range( a+166,399,146,"Smooth",&z0h1xx3d_aim_smooth,1,20,"",1 );
+		Menu_Range( b,399,312,"Field of view",&z0h1xx3d_silent_fov,1,90," deg",10 );
+		Menu_RoundRect( 216,448,720,72,15,MC_BG_CARD,255 );
+		Menu_SwitchRow( a,484,182,"FOV circles",&z0h1xx3d_fov_circle );
+		Menu_SwitchRow( 456,484,175,"Prediction",&z0h1xx3d_aim_prediction );
+		Menu_Range( 673,484,243,"Prediction lead",&z0h1xx3d_aim_lead_ms,0,250," ms",2 );
 	}
 	else if( menu.tab == 1 )
 	{
-		float c1y = 132.0f;
-		float c2y = 294.0f;
-		Menu_Card( MENU_CONTENT_X, c1y, 142.0f, "ESP Configuration", 2 );
-		Menu_ToggleCol( cx + 0.0f,   c1y + 72.0f, 110.0f, "Enable ESP",   &z0h1xx3d_esp );
-		Menu_ToggleCol( cx + 154.0f, c1y + 72.0f, 110.0f, "ESP Lines",    &z0h1xx3d_esp_lines );
-		Menu_ToggleCol( cx + 308.0f, c1y + 72.0f, 110.0f, "ESP Names",    &z0h1xx3d_esp_names );
-		Menu_ToggleCol( cx + 462.0f, c1y + 72.0f, 110.0f, "ESP Distance", &z0h1xx3d_esp_distance );
-
-		Menu_Card( MENU_CONTENT_X, c2y, 142.0f, "Display Options", 2 );
-		Menu_ToggleCol( cx + 0.0f,   c2y + 72.0f, 128.0f, "Weapon / C4 / VIP", &z0h1xx3d_esp_tags );
-		Menu_ToggleCol( cx + 154.0f, c2y + 72.0f, 128.0f, "Show Teammates",    &z0h1xx3d_esp_teammates );
-		Menu_SliderCol( cx + 308.0f, c2y + 72.0f, 134.0f, "Max Distance", &z0h1xx3d_esp_max_distance, 0.0f, 500.0f, " m", 20 );
-		Menu_ToggleCol( cx + 462.0f, c2y + 72.0f, 110.0f, "Chams", &z0h1xx3d_chams );
+		Menu_Panel( 216,82,352,306,"ESP",2 );
+		Menu_Panel( 584,82,352,306,"Display options",4 );
+		Menu_SwitchRow( a,166,312,"Enable ESP",&z0h1xx3d_esp );
+		Menu_SwitchRow( a,224,312,"Player names",&z0h1xx3d_esp_names );
+		Menu_SwitchRow( a,282,312,"Distance labels",&z0h1xx3d_esp_distance );
+		Menu_SwitchRow( a,340,312,"Tracer lines",&z0h1xx3d_esp_lines );
+		Menu_SwitchRow( b,166,312,"Chams",&z0h1xx3d_chams );
+		Menu_SwitchRow( b,224,312,"Show teammates",&z0h1xx3d_esp_teammates );
+		Menu_SwitchRow( b,282,312,"Weapon / C4 / VIP",&z0h1xx3d_esp_tags );
+		Menu_Range( b,340,312,"Max distance",&z0h1xx3d_esp_max_distance,0,500," m",20 );
+		Menu_SwitchRow( a,419,312,"Skeleton",&z0h1xx3d_skeleton );
+		Menu_TextEx( 217,472,"Set max distance to 0 for unlimited range.",false,14,0,MC_TEXT_MUTED,255 );
 	}
 	else if( menu.tab == 2 )
 	{
-		float c1y = 132.0f;
-		Menu_Card( MENU_CONTENT_X, c1y, 142.0f, "Movement", 3 );
-		Menu_ToggleCol( cx + 0.0f, c1y + 72.0f, 110.0f, "Bunny Hop", &z0h1xx3d_bhop );
+		Menu_Panel( 216,82,720,143,"Jump controls",3 );
+		Menu_SwitchRow( a,165,680,"Bunny hop",&z0h1xx3d_bhop );
+		Menu_TextEx( a,197,"Hold jump to repeat on landing.",false,14,0,MC_TEXT_MUTED,255 );
 	}
 	else
 	{
-		float c1y = 132.0f;
-		float c2y = 306.0f;
 		const char *sid = z0h1xx3d_steam_id.string;
-		char sid_disp[40];
-
-		Menu_Card( MENU_CONTENT_X, c1y, 164.0f, "Miscellaneous", 4 );
-		Menu_ToggleCol( cx, c1y + 58, 124, "No Recoil", &z0h1xx3d_norecoil );
-		Menu_ToggleCol( cx + 154, c1y + 58, 124, "No Spread (server)", &z0h1xx3d_nospread );
-		Menu_ToggleCol( cx + 308, c1y + 58, 124, "RCS", &z0h1xx3d_rcs );
-		Menu_SliderCol( cx + 462, c1y + 58, 134, "Strength", &z0h1xx3d_rcs_strength, 0.1f, 5.0f, "x", 21 );
-		Menu_ToggleCol( cx, c1y + 112, 124, "No Flash", &z0h1xx3d_noflash );
-		Menu_ToggleCol( cx + 154, c1y + 112, 124, "No Smoke", &z0h1xx3d_nosmoke );
-		Menu_ToggleCol( cx + 308, c1y + 112, 124, "Triggerbot", &z0h1xx3d_triggerbot );
-
-		Menu_Card( MENU_CONTENT_X, c2y, 142.0f, "Steam ID", 4 );
-		if( sid && sid[0] )
-			Q_snprintf( sid_disp, sizeof( sid_disp ), "Active: %.16s...", sid );
-		else
-			Q_strncpy( sid_disp, "Active: Default (game ID)", sizeof( sid_disp ));
-		Menu_TextEx( cx, c2y + 68.0f, sid_disp, false, 12.2f, 0, MC_TEXT_SEC, 255 );
-		Menu_ActionButton( cx,          c2y + 88.0f, 120.0f, 34.0f, "RANDOM", true,  Cheat_RandomSteamId );
-		Menu_ActionButton( cx + 134.0f, c2y + 88.0f, 120.0f, 34.0f, "CLEAR",  false, Cheat_ClearSteamId );
+		Menu_Panel( 216,82,352,278,"Weapon controls",0 );
+		Menu_Panel( 584,82,352,278,"Effects and input",4 );
+		Menu_SwitchRow( a,163,312,"No recoil",&z0h1xx3d_norecoil );
+		Menu_SwitchRow( a,213,312,"No spread",&z0h1xx3d_nospread );
+		Menu_ComboCol( a+144,263,168,"Trigger bone",&z0h1xx3d_trigger_bone,bones,5,7 );
+		Menu_Range( a,320,312,"Repeat interval",&z0h1xx3d_trigger_ms,40,500," ms",21 );
+		Menu_SwitchRow( b,163,312,"No flash",&z0h1xx3d_noflash );
+		Menu_SwitchRow( b,213,312,"No smoke",&z0h1xx3d_nosmoke );
+		Menu_SwitchRow( b,263,312,"Triggerbot",&z0h1xx3d_triggerbot );
+		Menu_SwitchRow( b,316,312,"Third person",&z0h1xx3d_thirdperson );
+		Menu_Panel( 216,376,720,144,"Steam ID",4 );
+		Menu_TextEx( a,474,sid && *sid ? va( "%.16s...",sid ) : "Default game ID",false,15,0,MC_TEXT_SEC,255 );
+		Menu_ActionButton( b,450,148,46,"Random",true,Cheat_RandomSteamId );
+		Menu_ActionButton( b+164,450,148,46,"Clear",false,Cheat_ClearSteamId );
 	}
-
 	// Render any open dropdown popup on top of cards
 	Menu_DrawOpenPopup();
 
@@ -2746,6 +2694,17 @@ static void Cheat_DrawWorld( void )
 		distance_m = VectorLength( distance_vec ) * 0.0254f;
 		if( max_distance_m > 0.0f && distance_m > max_distance_m ) continue;
 
+		if( z0h1xx3d_skeleton.value )
+		{
+			static const int parent[17] = {-1,0,1,2,3,1,5,6,1,8,9,4,11,12,4,14,15};
+			for( int j=1;j<17;j++ )
+			{
+				vec3_t u,v; int ax,ay,dx,dy;
+				if( CL_GetStudioBonePosition(i,j,u) && CL_GetStudioBonePosition(i,parent[j],v)
+					&& Cheat_Screen(u,&ax,&ay) && Cheat_Screen(v,&dx,&dy) )
+					Cheat_Line(SX(ax),SY(ay),SX(dx),SY(dy),1.6f*ui_s,224,245,255,245);
+			}
+		}
 		float half = e->curstate.usehull ? 18.0f : 36.0f; // ducking
 		VectorCopy( e->origin, top );
 		VectorCopy( e->origin, bot );
@@ -2857,7 +2816,7 @@ static qboolean Cheat_TriggerHit( usercmd_t *cmd )
 	if( !clgame.pmove || !clgame.pmove->numphysent ) return false;
 	VectorAdd( cl.simorg, cl.viewheight, start );
 	VectorCopy( cmd->viewangles, angles );
-	if( !z0h1xx3d_norecoil.value && !z0h1xx3d_rcs.value )
+	if( !z0h1xx3d_norecoil.value )
 		VectorAdd( angles, cl.punchangle, angles );
 	AngleVectors( angles, forward, NULL, NULL );
 	VectorMA( start, 8192.0f, forward, end );
@@ -2866,6 +2825,14 @@ static qboolean Cheat_TriggerHit( usercmd_t *cmd )
 		tr.ent <= 0 || tr.ent >= clgame.pmove->numphysent ) return false;
 	index = clgame.pmove->physents[tr.ent].player;
 	if( !Cheat_Player( index, false )) return false;
+	vec3_t pt,offset;
+	int bone = bound(0,(int)z0h1xx3d_trigger_bone.value,4);
+	if( !Cheat_AimPoint(index,bone,pt) ) return false;
+	VectorSubtract(pt,start,offset);
+	float along = DotProduct(offset,forward);
+	if( along <= 0 ) return false;
+	VectorMA(offset,-along,forward,offset);
+	if( VectorLength(offset) > (bone==0 ? 4.5f : 7.0f) ) return false;
 	team = Cheat_Team( cl.playernum + 1 );
 	other = Cheat_Team( index );
 	return (team == 1 && other == 2) || (team == 2 && other == 1);
@@ -2944,16 +2911,26 @@ void Cheat_Aim( usercmd_t *cmd )
 	const qboolean live = gun && !cl.intermission && !cls.spectator &&
 		cl.local.health > 0 && cl.viewentity == cl.playernum + 1 &&
 		cls.key_dest == key_game && !menu.open;
-	if( live && z0h1xx3d_triggerbot.value && !(cmd->buttons & IN_ATTACK) &&
-		Cheat_TriggerHit( cmd ))
+	static double nextShot;
+	static qboolean release;
+	if( !live || !z0h1xx3d_triggerbot.value || (cmd->buttons & IN_ATTACK) )
+	{
+		nextShot = 0;
+		release = false;
+	}
+	else if( release ) release = false;
+	else if( host.realtime >= nextShot && Cheat_TriggerHit(cmd) )
+	{
 		cmd->buttons |= IN_ATTACK;
+		release = true;
+		nextShot = host.realtime + bound(40.0f,z0h1xx3d_trigger_ms.value,500.0f)*0.001;
+	}
 
 	Cheat_ApplyAim( cmd );
 	// Run after both aim paths, including silent aim's early return.
-	if( live && (cmd->buttons & IN_ATTACK) && (z0h1xx3d_norecoil.value || z0h1xx3d_rcs.value) )
+	if( live && (cmd->buttons & IN_ATTACK) && z0h1xx3d_norecoil.value )
 	{
-		float scale = z0h1xx3d_norecoil.value ? 1.0f :
-			bound( 0.1f, z0h1xx3d_rcs_strength.value, 5.0f );
+		float scale = 1.0f;
 		float pitch = cmd->viewangles[PITCH] - scale * cl.punchangle[PITCH];
 		cmd->viewangles[PITCH] = bound( -89.0f, pitch, 89.0f );
 		cmd->viewangles[YAW] = Cheat_Wrap( cmd->viewangles[YAW] - scale * cl.punchangle[YAW] );

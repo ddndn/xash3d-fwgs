@@ -281,6 +281,7 @@ static void V_AdjustFov( float *fov_x, float *fov_y, float width, float height, 
 V_GetRefParams
 =============
 */
+float cl_menu_fov_y = 74.0f;
 static void V_GetRefParams( ref_params_t *fd, ref_viewpass_t *rvp )
 {
 	// part1: deniable updates
@@ -424,6 +425,7 @@ void V_RenderView( void )
 		V_GetRefParams( &rp, &rvp );
 		V_RefApplyOverview( &rvp );
 		V_ApplyRefUnderwater( &rvp );
+		if( viewnum == 0 ) cl_menu_fov_y = rvp.fov_y;
 
 		if( viewnum == 0 && FBitSet( rvp.flags, RF_ONLY_CLIENTDRAW ))
 		{
