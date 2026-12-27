@@ -34,6 +34,13 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", 0, "0 enemies, 1 teammates, 2
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", 0, "silent aim requires a clear line of sight" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", 0, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", 0, "automatic jump while grounded" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_USERINFO, "request zero spread on test server" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_triggerbot, "0", 0, "fire on enemy under crosshair" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_chams, "0", 0, "studio player tint" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_noflash, "0", 0, "hide white flash fades" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_nosmoke, "0", 0, "skip smoke grenade clouds" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_rcs, "0", 0, "apply recoil compensation" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_rcs_strength, "1", 0, "recoil multiplier 0.1 to 5" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_norecoil, "0", 0, "remove view punch" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_btn_x, "0.20", FCVAR_ARCHIVE, "open button horizontal position (0-1)" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_btn_y, "0.01", FCVAR_ARCHIVE, "open button vertical position (0-1)" );
@@ -123,6 +130,13 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_silent_visible );
 	Cvar_RegisterVariable( &z0h1xx3d_silent_target );
 	Cvar_RegisterVariable( &z0h1xx3d_bhop );
+	Cvar_RegisterVariable( &z0h1xx3d_nospread );
+	Cvar_RegisterVariable( &z0h1xx3d_triggerbot );
+	Cvar_RegisterVariable( &z0h1xx3d_chams );
+	Cvar_RegisterVariable( &z0h1xx3d_noflash );
+	Cvar_RegisterVariable( &z0h1xx3d_nosmoke );
+	Cvar_RegisterVariable( &z0h1xx3d_rcs );
+	Cvar_RegisterVariable( &z0h1xx3d_rcs_strength );
 	Cvar_RegisterVariable( &z0h1xx3d_norecoil );
 	Cvar_RegisterVariable( &z0h1xx3d_btn_x );
 	Cvar_RegisterVariable( &z0h1xx3d_btn_y );
@@ -2015,6 +2029,7 @@ static void Menu_SliderCol( float x, float y, float w, const char *label, convar
 	float th = 5.0f;
 	float kr = 7.2f;
 	float frac, kx, ky;
+	const float precision = var == &z0h1xx3d_rcs_strength ? 10.0f : 1.0f;
 
 	if( menu.click && Menu_Inside( x - 8.0f, y + 10.0f, w + 16.0f, 34.0f ))
 	{
@@ -2025,14 +2040,14 @@ static void Menu_SliderCol( float x, float y, float w, const char *label, convar
 	{
 		float mx = ( menu.x - menu.ox ) / menu.scale;
 		frac = bound( 0.0f, ( mx - x ) / w, 1.0f );
-		Cvar_SetValue( var->name, (int)( lo + ( hi - lo ) * frac + 0.5f ));
+		Cvar_SetValue( var->name, floorf( ( lo + ( hi - lo ) * frac ) * precision + 0.5f ) / precision);
 	}
 
 	frac = bound( 0.0f, ( var->value - lo ) / ( hi - lo ), 1.0f );
 	kx = x + w * frac;
 	ky = ty + th * 0.5f;
 
-	Menu_TextEx( x, y, va( "%s: %.0f%s", label, var->value, suffix ),
+	Menu_TextEx( x, y, va( precision > 1.0f ? "%s: %.1f%s" : "%s: %.0f%s", label, var->value, suffix ),
 		false, 12.2f, 0, MC_TEXT_SEC, 255 );
 
 	Menu_RoundRect( x, ty, w, th, th * 0.5f, MC_SLIDER_TRACK, 255 );
@@ -2493,6 +2508,7 @@ static void Cheat_Menu( void )
 		Menu_ToggleCol( cx + 0.0f,   c2y + 72.0f, 128.0f, "Weapon / C4 / VIP", &z0h1xx3d_esp_tags );
 		Menu_ToggleCol( cx + 154.0f, c2y + 72.0f, 128.0f, "Show Teammates",    &z0h1xx3d_esp_teammates );
 		Menu_SliderCol( cx + 308.0f, c2y + 72.0f, 134.0f, "Max Distance", &z0h1xx3d_esp_max_distance, 0.0f, 500.0f, " m", 20 );
+		Menu_ToggleCol( cx + 462.0f, c2y + 72.0f, 110.0f, "Chams", &z0h1xx3d_chams );
 	}
 	else if( menu.tab == 2 )
 	{
@@ -2503,12 +2519,18 @@ static void Cheat_Menu( void )
 	else
 	{
 		float c1y = 132.0f;
-		float c2y = 294.0f;
+		float c2y = 306.0f;
 		const char *sid = z0h1xx3d_steam_id.string;
 		char sid_disp[40];
 
-		Menu_Card( MENU_CONTENT_X, c1y, 142.0f, "Miscellaneous", 4 );
-		Menu_ToggleCol( cx + 0.0f, c1y + 72.0f, 110.0f, "No Recoil", &z0h1xx3d_norecoil );
+		Menu_Card( MENU_CONTENT_X, c1y, 164.0f, "Miscellaneous", 4 );
+		Menu_ToggleCol( cx, c1y + 58, 124, "No Recoil", &z0h1xx3d_norecoil );
+		Menu_ToggleCol( cx + 154, c1y + 58, 124, "No Spread (server)", &z0h1xx3d_nospread );
+		Menu_ToggleCol( cx + 308, c1y + 58, 124, "RCS", &z0h1xx3d_rcs );
+		Menu_SliderCol( cx + 462, c1y + 58, 134, "Strength", &z0h1xx3d_rcs_strength, 0.1f, 5.0f, "x", 21 );
+		Menu_ToggleCol( cx, c1y + 112, 124, "No Flash", &z0h1xx3d_noflash );
+		Menu_ToggleCol( cx + 154, c1y + 112, 124, "No Smoke", &z0h1xx3d_nosmoke );
+		Menu_ToggleCol( cx + 308, c1y + 112, 124, "Triggerbot", &z0h1xx3d_triggerbot );
 
 		Menu_Card( MENU_CONTENT_X, c2y, 142.0f, "Steam ID", 4 );
 		if( sid && sid[0] )
@@ -2826,7 +2848,30 @@ static void Cheat_DrawESP( void )
 	menu.click = false;
 }
 
-void Cheat_Aim( usercmd_t *cmd )
+// CL_CreateCmd has already populated the movement trace with solid players.
+static qboolean Cheat_TriggerHit( usercmd_t *cmd )
+{
+	vec3_t start, end, forward, angles;
+	pmtrace_t tr;
+	int index, team, other;
+	if( !clgame.pmove || !clgame.pmove->numphysent ) return false;
+	VectorAdd( cl.simorg, cl.viewheight, start );
+	VectorCopy( cmd->viewangles, angles );
+	if( !z0h1xx3d_norecoil.value && !z0h1xx3d_rcs.value )
+		VectorAdd( angles, cl.punchangle, angles );
+	AngleVectors( angles, forward, NULL, NULL );
+	VectorMA( start, 8192.0f, forward, end );
+	tr = CL_TraceLine( start, end, PM_NORMAL );
+	if( tr.startsolid || tr.allsolid || tr.fraction >= 1.0f ||
+		tr.ent <= 0 || tr.ent >= clgame.pmove->numphysent ) return false;
+	index = clgame.pmove->physents[tr.ent].player;
+	if( !Cheat_Player( index, false )) return false;
+	team = Cheat_Team( cl.playernum + 1 );
+	other = Cheat_Team( index );
+	return (team == 1 && other == 2) || (team == 2 && other == 1);
+}
+
+static void Cheat_ApplyAim( usercmd_t *cmd )
 {
 	float dp = 0.0f, dy = 0.0f;
 	qboolean firing;
@@ -2884,5 +2929,33 @@ void Cheat_Aim( usercmd_t *cmd )
 		cmd->viewangles[PITCH] = cl.viewangles[PITCH];
 		cmd->viewangles[YAW] = cl.viewangles[YAW];
 		cmd->viewangles[2] = 0.0f;
+	}
+}
+
+
+void Cheat_Aim( usercmd_t *cmd )
+{
+	if( !cmd || cls.state != ca_active ) return;
+	Cheat_Register();
+	const int weapon = cl.frames[cl.parsecountmod].clientdata.m_iId;
+	// CS firearm IDs exclude shield, grenades, bomb and knife.
+	const qboolean gun = weapon > 0 && weapon <= 30 && weapon != 2 && weapon != 4 &&
+		weapon != 6 && weapon != 9 && weapon != 25 && weapon != 29;
+	const qboolean live = gun && !cl.intermission && !cls.spectator &&
+		cl.local.health > 0 && cl.viewentity == cl.playernum + 1 &&
+		cls.key_dest == key_game && !menu.open;
+	if( live && z0h1xx3d_triggerbot.value && !(cmd->buttons & IN_ATTACK) &&
+		Cheat_TriggerHit( cmd ))
+		cmd->buttons |= IN_ATTACK;
+
+	Cheat_ApplyAim( cmd );
+	// Run after both aim paths, including silent aim's early return.
+	if( live && (cmd->buttons & IN_ATTACK) && (z0h1xx3d_norecoil.value || z0h1xx3d_rcs.value) )
+	{
+		float scale = z0h1xx3d_norecoil.value ? 1.0f :
+			bound( 0.1f, z0h1xx3d_rcs_strength.value, 5.0f );
+		float pitch = cmd->viewangles[PITCH] - scale * cl.punchangle[PITCH];
+		cmd->viewangles[PITCH] = bound( -89.0f, pitch, 89.0f );
+		cmd->viewangles[YAW] = Cheat_Wrap( cmd->viewangles[YAW] - scale * cl.punchangle[YAW] );
 	}
 }
