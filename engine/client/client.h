@@ -741,6 +741,7 @@ extern convar_t	cl_charset;
 extern convar_t	cl_trace_consistency;
 extern convar_t	cl_trace_stufftext;
 extern convar_t	cl_trace_messages;
+extern convar_t	cl_snapshot_debug;
 extern convar_t	cl_trace_events;
 extern convar_t	hud_utf8;
 extern convar_t	cl_showevents;
