@@ -151,9 +151,7 @@ static void V_SetRefParams( ref_params_t *fd )
 	else fd->viewsize = 120.0f;
 
 	VectorCopy( cl.punchangle, fd->punchangle );
-	// Remove punch from rendered view parameters without altering network state.
-	if( Cvar_VariableValue( "z0h1xx3d_norecoil" ) != 0.0f )
-		VectorClear( fd->punchangle );
+
 	fd->maxclients = cl.maxclients;
 	fd->viewentity = cl.viewentity;
 	fd->playernum = cl.playernum;
@@ -409,7 +407,14 @@ void V_RenderView( void )
 
 	do
 	{
+		// Only suppress camera kick during the local client view callback.
+		vec3_t savedPunch;
+		qboolean suppress = rp.health > 0 && !rp.spectator && !rp.intermission &&
+			rp.viewentity == cl.playernum + 1 && Cvar_VariableValue( "z0h1xx3d_norecoil" ) != 0;
+		VectorCopy( rp.punchangle, savedPunch );
+		if( suppress ) VectorClear( rp.punchangle );
 		clgame.dllFuncs.pfnCalcRefdef( &rp );
+		if( suppress ) VectorCopy( savedPunch, rp.punchangle );
 
 		// client dll may replace viewmodel in pfnCalcRefdef, so set animtime again
 		// V_SetupViewModel did it only for the model known before this call
