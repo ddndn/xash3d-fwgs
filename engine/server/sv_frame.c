@@ -595,6 +595,54 @@ static void SV_WriteClientdataToMessage( sv_client_t *cl, sizebuf_t *msg )
 }
 
 /*
+ * Server-only diagnostic: report aggregate coverage, without modifying
+ * visibility rules or the packet. No player positions are logged or sent.
+ * Select a single receiver slot to keep overhead and log volume bounded.
+ */
+static void SV_ReportSnapshotCoverage( const sv_client_t *receiver, const sv_ents_t *ents )
+{
+	static double last_report = -1.0;
+	static int last_slot;
+	int slot = (int)( receiver - svs.clients ) + 1;
+	int eligible = 0, included = 0;
+	qboolean seen[MAX_CLIENTS + 1] = { 0 };
+
+	if( sv_snapshot_debug.value != (float)slot )
+		return;
+
+	if( slot == last_slot && host.realtime >= last_report &&
+		host.realtime - last_report < 1.0 )
+		return;
+
+	last_slot = slot;
+	last_report = host.realtime;
+
+	for( int i = 0; i < ents->num_entities; i++ )
+	{
+		int entity = ents->entities[i].number;
+
+		if( entity >= 1 && entity <= svs.maxclients && entity <= MAX_CLIENTS )
+			seen[entity] = true;
+	}
+
+	for( int i = 1; i <= svs.maxclients && i <= MAX_CLIENTS; i++ )
+	{
+		const sv_client_t *other = &svs.clients[i - 1];
+
+		if( i == slot || other->state != cs_spawned ||
+			FBitSet( other->flags, FCL_HLTV_PROXY ))
+			continue;
+
+		eligible++;
+		if( seen[i] )
+			included++;
+	}
+
+	Con_Printf( "[snapshot] slot %d: other players included=%d/%d missing=%d, packet entities=%d, overflow=%d\n",
+		slot, included, eligible, eligible - included, ents->num_entities, c_notsend );
+}
+
+/*
 ==================
 SV_WriteEntitiesToClient
 
@@ -618,6 +666,9 @@ static void SV_WriteEntitiesToClient( sv_client_t *cl, sizebuf_t *msg )
 	// add all the entities directly visible to the eye, which
 	// may include portal entities that merge other viewpoints
 	SV_AddEntitiesToPacket( cl->pViewEntity, cl->edict, frame, &frame_ents, true );
+
+	if( sv_snapshot_debug.value > 0.0f )
+		SV_ReportSnapshotCoverage( cl, &frame_ents );
 
 	if( c_notsend != cl->ignored_ents )
 	{
