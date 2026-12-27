@@ -4018,6 +4018,7 @@ static void CL_CheckLoadedSDL2( const char *name )
 }
 #endif // XASH_SDL == 3
 
+static void (GAME_EXPORT *csOverlayV8)(const float *, unsigned char *, int, int *);
 static void (GAME_EXPORT *csDrawHUDBoxes)(const float *);
 static int (GAME_EXPORT *csVisualTeam)(int);
 static int (GAME_EXPORT *csIsDead)(int);
@@ -4140,6 +4141,7 @@ qboolean CL_LoadProgs( const char *name )
 			Con_Reportf( S_WARN "%s: failed to get address of %s proc\n", __func__, cdll_new_exports[i].name );
 	}
 
+	csOverlayV8 = (void (GAME_EXPORT *)(const float *, unsigned char *, int, int *))COM_GetProcAddress(clgame.hInstance,"HUD_DrawOverlayV8");
 	csDrawHUDBoxes = (void (GAME_EXPORT *)(const float *))COM_GetProcAddress(clgame.hInstance,"HUD_DrawLegacyESP");
 	csVisualTeam = (int (GAME_EXPORT *)(int))COM_GetProcAddress( clgame.hInstance, "HUD_VisualTeamV1" );
 	csIsDead = (int (GAME_EXPORT *)(int))COM_GetProcAddress( clgame.hInstance, "HUD_IsPlayerDead" );

@@ -9,6 +9,8 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_style, "1", FCVAR_ARCHIVE, "1 full, 2 corners, 3 rounded" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_history, "0.75", FCVAR_ARCHIVE, "Last seen seconds, 0 to 1" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_debug, "0", 0, "Report HUD slot rejection totals once per second" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", FCVAR_ARCHIVE, "boxes on enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", FCVAR_ARCHIVE, "aim assist" );
@@ -108,6 +110,8 @@ static void Cheat_Register( void )
 {
 	static qboolean done = false;
 	if( done ) return;
+	Cvar_RegisterVariable( &z0h1xx3d_esp_style );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_history );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_debug );
 	Cvar_RegisterVariable( &z0h1xx3d_esp );
 	Cvar_RegisterVariable( &z0h1xx3d_aimbot );
@@ -2637,8 +2641,10 @@ static void Cheat_DrawWorld( void )
 			Cheat_Circle( z0h1xx3d_silent_fov.value, (int)z0h1xx3d_silent_bone.value, true );
 	}
 	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
-	int counts[10] = {0};
-	if( csDrawHUDBoxes ) csDrawHUDBoxes(eye);
+	int counts[11] = {0};
+	unsigned char live[MAX_CLIENTS+1] = {0};
+	if( csOverlayV8 ) csOverlayV8(eye,live,MAX_CLIENTS,counts);
+	else if( csDrawHUDBoxes ) csDrawHUDBoxes(eye);
 
 	old_ox = menu.ox;
 	old_oy = menu.oy;
@@ -2650,8 +2656,12 @@ static void Cheat_DrawWorld( void )
 
 	for( int i = 1; i <= cl.maxclients; i++ )
 	{
-		int team;
-		cl_entity_t *e = Cheat_VisualPlayer( i, counts, &team );
+		int team = 0;
+		if( csOverlayV8 ) {
+			if( CL_IsPlayerSlotActive(i) ) counts[0]++;
+			if( !live[i] || !z0h1xx3d_skeleton.value ) continue;
+		}
+		cl_entity_t *e = csOverlayV8 ? CL_GetEntityByIndex(i) : Cheat_VisualPlayer( i, counts, &team );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
 		vec3_t distance_vec;
 		float distance_m;
@@ -2661,7 +2671,7 @@ static void Cheat_DrawWorld( void )
 		// GoldSrc world units are inches; the UI range is expressed in meters.
 		VectorSubtract( e->origin, eye, distance_vec );
 		distance_m = VectorLength( distance_vec ) * 0.0254f;
-		if( max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
+		if( !csOverlayV8 && max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
 
 		if( z0h1xx3d_skeleton.value )
 		{
@@ -2679,6 +2689,7 @@ static void Cheat_DrawWorld( void )
 					Cheat_Line(SX(ax),SY(ay),SX(dx),SY(dy),1.6f*ui_s,224,245,255,245);
 			}
 		}
+		if( csOverlayV8 ) continue;
 		counts[8]++;
 		float half = e->curstate.usehull ? 18.0f : 36.0f; // ducking
 		VectorCopy( e->origin, top );
@@ -2774,8 +2785,8 @@ static void Cheat_DrawWorld( void )
 		static double next;
 		if( cl.time >= next || cl.time + 1.1 < next ) {
 			next = cl.time + 1.0;
-			Con_Printf("ESP %s linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d friendly=%d range=%d projection=%d boxes=%d\n",
-				csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9]);
+			Con_Printf("ESP %s linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d friendly=%d range=%d projection=%d boxes=%d last=%d\n",
+				csOverlayV8 ? "V8" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
 		}
 	}
 	menu.ox = old_ox;
