@@ -9,6 +9,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_debug, "0", 0, "Report HUD slot rejection totals once per second" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", FCVAR_ARCHIVE, "boxes on enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", FCVAR_ARCHIVE, "aim assist" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_fov, "15", FCVAR_ARCHIVE, "aim diameter, percent of screen height" );
@@ -107,6 +108,7 @@ static void Cheat_Register( void )
 {
 	static qboolean done = false;
 	if( done ) return;
+	Cvar_RegisterVariable( &z0h1xx3d_esp_debug );
 	Cvar_RegisterVariable( &z0h1xx3d_esp );
 	Cvar_RegisterVariable( &z0h1xx3d_aimbot );
 	Cvar_RegisterVariable( &z0h1xx3d_aim_fov );
@@ -2592,19 +2594,29 @@ static void Cheat_DrawBadge( float x, float cy, const char *text, qboolean bold,
 	Menu_TextEx( bx + bw * 0.5f, cy, text, bold, size, 1, tx_r, tx_g, tx_b, 255 );
 }
 
-// Linked roster plus CS HUD freshness and scoreboard checks, for drawing only.
-static cl_entity_t *Cheat_VisualPlayer( int i )
+// The renderer roster is diagnostic. HUD and engine share the entity array.
+static cl_entity_t *Cheat_VisualPlayer( int i, int *counts, int *team )
 {
 	int self = cl.playernum + 1;
-	if( i == self || !cl.validsequence || !CL_IsPlayerSlotActive(i) ) return NULL;
+	if( i == self ) return NULL;
+	if( CL_IsPlayerSlotActive(i) ) counts[0]++;
 	cl_entity_t *me = CL_GetEntityByIndex(self), *e = CL_GetEntityByIndex(i);
-	if( !me || !e || !e->player || e->index != i || !e->model ) return NULL;
-	if( e->curstate.messagenum < me->curstate.messagenum ||
-		e->curstate.spectator || (e->curstate.effects & EF_NODRAW) ) return NULL;
-	if( csIsDead ? csIsDead(i) : e->curstate.solid == SOLID_NOT ) return NULL;
-	int team = Cheat_Team(i);
-	if( team != 1 && team != 2 ) return NULL;
-	if( !z0h1xx3d_esp_teammates.value && team == Cheat_Team(self) ) return NULL;
+	int t;
+	if( !me || !e || !e->player ) t = -1;
+	else if( csVisualTeam ) t = csVisualTeam(i);
+	else if( e->curstate.messagenum < me->curstate.messagenum ) t = -2;
+	else if( e->curstate.spectator || (e->curstate.effects & EF_NODRAW) ) t = -3;
+	else if( csIsDead && csIsDead(i) ) t = -4;
+	else t = Cheat_Team(i);
+	if( t != 1 && t != 2 ) {
+		counts[t >= -4 && t < 0 ? -t : 5]++;
+		return NULL;
+	}
+	if( !z0h1xx3d_esp_teammates.value && t == Cheat_Team(self) ) {
+		counts[6]++;
+		return NULL;
+	}
+	*team = t;
 	return e;
 }
 
@@ -2624,7 +2636,8 @@ static void Cheat_DrawWorld( void )
 		if( z0h1xx3d_silent_aim.value )
 			Cheat_Circle( z0h1xx3d_silent_fov.value, (int)z0h1xx3d_silent_bone.value, true );
 	}
-	if( !z0h1xx3d_esp.value ) return;
+	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
+	int counts[10] = {0};
 
 	old_ox = menu.ox;
 	old_oy = menu.oy;
@@ -2636,7 +2649,8 @@ static void Cheat_DrawWorld( void )
 
 	for( int i = 1; i <= cl.maxclients; i++ )
 	{
-		cl_entity_t *e = Cheat_VisualPlayer( i );
+		int team;
+		cl_entity_t *e = Cheat_VisualPlayer( i, counts, &team );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
 		vec3_t distance_vec;
 		float distance_m;
@@ -2646,7 +2660,7 @@ static void Cheat_DrawWorld( void )
 		// GoldSrc world units are inches; the UI range is expressed in meters.
 		VectorSubtract( e->origin, eye, distance_vec );
 		distance_m = VectorLength( distance_vec ) * 0.0254f;
-		if( max_distance_m > 0.0f && distance_m > max_distance_m ) continue;
+		if( max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
 
 		if( z0h1xx3d_skeleton.value )
 		{
@@ -2664,6 +2678,7 @@ static void Cheat_DrawWorld( void )
 					Cheat_Line(SX(ax),SY(ay),SX(dx),SY(dy),1.6f*ui_s,224,245,255,245);
 			}
 		}
+		counts[8]++;
 		float half = e->curstate.usehull ? 18.0f : 36.0f; // ducking
 		VectorCopy( e->origin, top );
 		VectorCopy( e->origin, bot );
@@ -2676,7 +2691,7 @@ static void Cheat_DrawWorld( void )
 		if( x+w < 0 || x >= clgame.scrInfo.iWidth || by < 0 || ty >= clgame.scrInfo.iHeight ) continue;
 
 		// CT blue, T red, visible enemy green
-		int team = Cheat_Team( i );
+		counts[8]--; counts[9]++;
 		int r = 255, g = 212, b = 64;
 		if( team == 2 ) { r = 64; g = 156; b = 255; }
 		if( team == 1 ) { r = 255; g = 76; b = 76; }
@@ -2753,6 +2768,14 @@ static void Cheat_DrawWorld( void )
 		}
 	}
 
+	if( Cvar_VariableValue("z0h1xx3d_esp_debug") ) {
+		static double next;
+		if( cl.time >= next || cl.time + 1.1 < next ) {
+			next = cl.time + 1.0;
+			Con_Printf("ESP %s linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d friendly=%d range=%d projection=%d boxes=%d\n",
+				csVisualTeam ? "HUD" : "fallback", counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9]);
+		}
+	}
 	menu.ox = old_ox;
 	menu.oy = old_oy;
 	menu.scale = old_s;

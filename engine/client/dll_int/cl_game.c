@@ -4019,6 +4019,7 @@ static void CL_CheckLoadedSDL2( const char *name )
 }
 #endif // XASH_SDL == 3
 
+static int (GAME_EXPORT *csVisualTeam)(int);
 static int (GAME_EXPORT *csIsDead)(int);
 qboolean CL_LoadProgs( const char *name )
 {
@@ -4139,6 +4140,7 @@ qboolean CL_LoadProgs( const char *name )
 			Con_Reportf( S_WARN "%s: failed to get address of %s proc\n", __func__, cdll_new_exports[i].name );
 	}
 
+	csVisualTeam = (int (GAME_EXPORT *)(int))COM_GetProcAddress( clgame.hInstance, "HUD_VisualTeamV1" );
 	csIsDead = (int (GAME_EXPORT *)(int))COM_GetProcAddress( clgame.hInstance, "HUD_IsPlayerDead" );
 	if( !clgame.dllFuncs.pfnInitialize( &gEngfuncs, CLDLL_INTERFACE_VERSION ))
 	{
