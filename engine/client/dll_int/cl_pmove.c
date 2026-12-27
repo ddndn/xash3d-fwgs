@@ -938,15 +938,19 @@ static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u,
 		random_seed == (unsigned int)cls.netchan.outgoing_sequence &&
 		cl.local.health > 0 && cls.key_dest == key_game;
 	float beforePitch = cmd.viewangles[PITCH], beforeYaw = cmd.viewangles[YAW];
-	if( fresh && (u->buttons & 1) && Cvar_VariableValue("z0h1xx3d_norecoil") )
+	if( fresh && (u->buttons & 1) && from->client.m_iId > 0 && !from->client.iuser1 && Cvar_VariableValue("z0h1xx3d_norecoil") )
 	{
-		cmd.viewangles[PITCH] -= from->client.punchangle[PITCH];
-		cmd.viewangles[YAW] -= from->client.punchangle[YAW];
+		float factor=bound(0.0f,Cvar_VariableValue("z0h1xx3d_recoil_scale"),2.0f);
+		cmd.viewangles[PITCH] -= factor * from->client.punchangle[PITCH];
+		cmd.viewangles[YAW] -= factor * from->client.punchangle[YAW];
 	}
 	float pitch = cmd.viewangles[PITCH], yaw = cmd.viewangles[YAW];
 	clgame.dllFuncs.pfnPostRunCmd( from, to, &cmd, runfuncs, *time, random_seed );
 	if( fresh )
 	{
+		if( (u->buttons & 1) && Cvar_VariableValue("z0h1xx3d_nospread") ) {
+			pitch=cmd.viewangles[PITCH]; yaw=cmd.viewangles[YAW];
+		}
 		float dp=pitch-beforePitch, dy=yaw-beforeYaw;
 		if( (u->buttons & 1) && Cvar_VariableValue("developer")>=2 )
 			Con_Printf("Cmd %u weapon %d punch %.3f %.3f correction %.3f %.3f\n",

@@ -1431,6 +1431,12 @@ static void R_LightLambert( vec4_t light[MAX_LOCALLIGHTS], const vec3_t normal, 
 
 static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *color )
 {
+	if( RI.currententity && RI.currententity->player &&
+		RI.currententity->curstate.iuser4 == 0x5A39504C )
+	{
+		color[0]=191; color[1]=88; color[2]=255; color[3]=tr.blend*255;
+		return;
+	}
 	float	*lv = (float *)g_studio.lightvalues[ptricmds[1]];
 
 	color[3] = tr.blend * 255;

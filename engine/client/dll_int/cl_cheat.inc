@@ -11,6 +11,8 @@
 
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_style, "1", FCVAR_ARCHIVE, "1 full, 2 corners, 3 rounded" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_history, "0.75", FCVAR_ARCHIVE, "Last seen seconds, 0 to 1" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_recoil_scale, "1", FCVAR_ARCHIVE, "Predicted punch factor, 0 to 2" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_chams, "0", FCVAR_ARCHIVE, "Purple player model tint" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_debug, "0", 0, "Report HUD slot rejection totals once per second" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", FCVAR_ARCHIVE, "boxes on enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", FCVAR_ARCHIVE, "aim assist" );
@@ -37,7 +39,7 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", FCVAR_ARCHIVE, "0 enemies, 1 
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", FCVAR_ARCHIVE, "silent aim requires a clear line of sight" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", FCVAR_ARCHIVE, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", FCVAR_ARCHIVE, "automatic jump while grounded" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_ARCHIVE, "zero local FireBullets3 prediction only" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_ARCHIVE, "Compensate predicted FireBullets3 offset" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", FCVAR_ARCHIVE, "trigger_bone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_ms, "120", FCVAR_ARCHIVE, "trigger_ms" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_skeleton, "0", FCVAR_ARCHIVE, "skeleton" );
@@ -112,6 +114,8 @@ static void Cheat_Register( void )
 	if( done ) return;
 	Cvar_RegisterVariable( &z0h1xx3d_esp_style );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_history );
+	Cvar_RegisterVariable( &z0h1xx3d_recoil_scale );
+	Cvar_RegisterVariable( &z0h1xx3d_chams );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_debug );
 	Cvar_RegisterVariable( &z0h1xx3d_esp );
 	Cvar_RegisterVariable( &z0h1xx3d_aimbot );
@@ -2282,7 +2286,7 @@ static void Menu_DrawOpenButton( void )
 static void Cheat_Menu( void )
 {
 	static const char *titles[]={"Aimbot","Silent aim","Movement","Visuals","Misc","Settings"};
-	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop","visuals skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke","settings prediction steam fov"};
+	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop purple chams","visuals skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke","settings prediction steam fov"};
 	static int search;
 	static char query[14];
 	static double saving;
@@ -2404,7 +2408,7 @@ static void Cheat_Menu( void )
 		ROW(0,"Enable silent aim",silent_aim); ROW(1,"Rage mode",silent_rage); ROW(2,"Visible only",silent_visible);
 		PICK(3,"Target",silent_target,targets,3); PICK(4,"Aim point",silent_bone,bones,5);
 		BAR(5,"Field of view",silent_fov,1,40,"%"); break;
-	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson);break;
+	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Purple chams",chams);break;
 	case 3:
 		ROW(0,"Bounding box / ESP",esp); ROW(1,"Snap lines",esp_lines);
 		BAR(2,"Max. distance",esp_max_distance,0,500," m"); ROW(3,"Nickname",esp_names);
@@ -2412,7 +2416,7 @@ static void Cheat_Menu( void )
 		Menu_Circle(781,496,6,MC_ACCENT,255);
 		Menu_TextEx(921,496,"Head dot",false,18,2,MC_TEXT_SEC,255);break;
 	case 4:
-		ROW(0,"No recoil",norecoil); ROW(1,"No spread (local)",nospread); ROW(2,"Triggerbot",triggerbot);
+		ROW(0,"No recoil",norecoil); ROW(1,"No spread (predicted)",nospread); ROW(2,"Triggerbot",triggerbot);
 		PICK(3,"Trigger bone",trigger_bone,bones,5); BAR(4,"Repeat interval",trigger_ms,40,500," ms");
 		ROW(5,"No flash",noflash); ROW(6,"No smoke",nosmoke);break;
 	case 5:
