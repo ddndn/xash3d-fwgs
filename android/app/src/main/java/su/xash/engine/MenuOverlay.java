@@ -5,7 +5,15 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
-import android.graphics.drawable.GradientDrawable;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.ViewConfiguration;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,7 +28,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
-import android.widget.TextView;
+import android.widget.PopupWindow;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -31,14 +39,23 @@ final class MenuOverlay {
     private final Activity activity;
     private final SurfaceView surface;
     private final FrameLayout root;
-    private final TextView button;
+    private final LogoButton button;
+    private final PopupWindow launcher;
+    private final SharedPreferences prefs;
+    private final int diameter, slop;
+    private float posX, posY;
+    private int left, top, spanX, spanY, pointer = -1;
+    private final int[] origin = new int[2];
     private final WebView panel;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final float[] edits = new float[44];
     private boolean opened, playing, refresh = true;
     private volatile boolean destroyed, ready;
-    private int preview, action;
+    private volatile int preview;
+    private int action, failures, generation;
+    private final Runnable nextCapture = this::capture;
     private long lastId;
+    private int lastAccent;
     private float downX, downY, startX, startY;
     private boolean dragged, copying;
     private Bitmap frame;
@@ -61,36 +78,27 @@ final class MenuOverlay {
         }
         root = new FrameLayout(owner);
         root.setClickable(false);
-        button = new TextView(owner);
-        button.setText("◇  OPEN MENU");
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(12);
-        button.setPadding(dp(16),dp(11),dp(16),dp(11));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xEE101010);
-        bg.setCornerRadius(dp(7));
-        bg.setStroke(dp(1),0xFFFF2E43);
-        button.setBackground(bg);
-        root.addView(button,new FrameLayout.LayoutParams(-2,-2));
-        button.setX(dp(86)); button.setY(dp(10));
+        diameter = dp(50);
+        slop = ViewConfiguration.get(owner).getScaledTouchSlop();
+        prefs = owner.getSharedPreferences("panel_launcher",Activity.MODE_PRIVATE);
+        posX = prefs.getFloat("x",0.12f);
+        posY = prefs.getFloat("y",0.05f);
+        button = new LogoButton(owner);
+        button.setContentDescription("Open menu");
         button.setOnClickListener(v -> showPanel());
-        button.setOnTouchListener((v,e) -> {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    downX=e.getRawX(); downY=e.getRawY(); startX=v.getX(); startY=v.getY();
-                    dragged=false; return true;
-                case MotionEvent.ACTION_MOVE:
-                    float dx=e.getRawX()-downX, dy=e.getRawY()-downY;
-                    if(Math.abs(dx)+Math.abs(dy)>dp(6)) dragged=true;
-                    if(dragged) place(startX+dx,startY+dy);
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    if(!dragged) v.performClick();
-                    return true;
-                default: return true;
-            }
+        button.setOnTouchListener(this::drag);
+        // Moving the whole window avoids clipping against the SDL surface's original hole.
+        launcher = new PopupWindow(button,diameter,diameter,false);
+        launcher.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        launcher.setTouchable(true);
+        launcher.setOutsideTouchable(false);
+        launcher.setAnimationStyle(0);
+        launcher.setSplitTouchEnabled(true);
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> layoutLauncher());
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { v.post(MenuOverlay.this::layoutLauncher); }
+            @Override public void onViewDetachedFromWindow(View v) { launcher.dismiss(); }
         });
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> place(button.getX(),button.getY()));
         panel = new WebView(owner);
         panel.setVisibility(View.INVISIBLE);
         panel.setBackgroundColor(Color.TRANSPARENT);
@@ -108,27 +116,130 @@ final class MenuOverlay {
         panel.loadDataWithBaseURL("https://panel.invalid/",html,"text/html","UTF-8",null);
     }
 
-    private void place(float x,float y) {
-        button.setX(Math.max(0,Math.min(x,root.getWidth()-button.getWidth())));
-        button.setY(Math.max(0,Math.min(y,root.getHeight()-button.getHeight())));
+    // The same 24-unit diamond and horizontal bar as the SVG in the menu header.
+    private static final class LogoButton extends View {
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path mark = new Path();
+        private final RadialGradient face = new RadialGradient(19,12,34,
+            0xff302024,0xff101014,Shader.TileMode.CLAMP);
+        private int accent = 0xffff2e43;
+
+        LogoButton(Activity owner) {
+            super(owner);
+            mark.moveTo(12,3); mark.lineTo(21,12); mark.lineTo(12,21);
+            mark.lineTo(3,12); mark.close(); mark.moveTo(9,12); mark.lineTo(15,12);
+            ink.setStrokeJoin(Paint.Join.ROUND);
+            ink.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.save();
+            canvas.scale(getWidth()/50f,getHeight()/50f);
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(0x66000000);
+            canvas.drawCircle(25,26,23.5f,ink);
+            ink.setShader(face);
+            ink.setColor(Color.WHITE);
+            canvas.drawCircle(25,25,22,ink);
+            ink.setShader(null);
+            ink.setStyle(Paint.Style.STROKE);
+            ink.setStrokeWidth(1.2f);
+            ink.setColor(accent);
+            ink.setAlpha(isPressed()?255:150);
+            canvas.drawCircle(25,25,21.6f,ink);
+            ink.setColor(0x21ffffff);
+            ink.setStrokeWidth(0.65f);
+            canvas.drawCircle(25,25,19.6f,ink);
+            canvas.translate(25,25);
+            float scale=isPressed()?1.04f:1.18f;
+            canvas.scale(scale,scale);
+            canvas.translate(-12,-12);
+            ink.setColor(accent);
+            ink.setStrokeWidth(3);
+            canvas.drawPath(mark,ink);
+            canvas.restore();
+        }
+
+        @Override protected void drawableStateChanged() { super.drawableStateChanged(); invalidate(); }
+    }
+
+    private static float clamp(float f) { return Math.min(1f,Math.max(0f,f)); }
+
+    private void layoutLauncher() {
+        if(!ready || destroyed || opened || !root.isAttachedToWindow() ||
+            root.getWidth()<diameter || root.getHeight()<diameter ||
+            activity.isFinishing() || activity.isDestroyed()) return;
+        int l=0, t=0, r=0, b=0;
+        if(Build.VERSION.SDK_INT>=28 && root.getRootWindowInsets()!=null) {
+            android.view.DisplayCutout cut=root.getRootWindowInsets().getDisplayCutout();
+            if(cut!=null) {
+                l=cut.getSafeInsetLeft(); t=cut.getSafeInsetTop();
+                r=cut.getSafeInsetRight(); b=cut.getSafeInsetBottom();
+            }
+        }
+        root.getLocationInWindow(origin);
+        left=origin[0]+l; top=origin[1]+t;
+        spanX=Math.max(0,root.getWidth()-diameter-l-r);
+        spanY=Math.max(0,root.getHeight()-diameter-t-b);
+        moveLauncher();
+    }
+
+    @SuppressLint("RtlHardcoded")
+    private void moveLauncher() {
+        int x=left+Math.round(clamp(posX)*spanX), y=top+Math.round(clamp(posY)*spanY);
+        if(launcher.isShowing()) launcher.update(x,y,-1,-1);
+        else launcher.showAtLocation(root,Gravity.LEFT|Gravity.TOP,x,y);
+    }
+
+    private boolean drag(View v, MotionEvent e) {
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN) {
+            pointer=e.getPointerId(0);
+            downX=e.getRawX(); downY=e.getRawY();
+            startX=posX*spanX; startY=posY*spanY;
+            dragged=false; v.setPressed(true); return true;
+        }
+        int idx=e.findPointerIndex(pointer);
+        if(action==MotionEvent.ACTION_CANCEL || idx<0) {
+            pointer=-1; v.setPressed(false); return true;
+        }
+        if(action==MotionEvent.ACTION_POINTER_DOWN ||
+            (action==MotionEvent.ACTION_POINTER_UP && e.getActionIndex()!=idx)) return true;
+        // Convert the active pointer to screen space, including pre-Android 10.
+        float dx=e.getRawX()+(e.getX(idx)-e.getX(0))-downX;
+        float dy=e.getRawY()+(e.getY(idx)-e.getY(0))-downY;
+        if(dx*dx+dy*dy>slop*slop) dragged=true;
+        if(dragged && launcher.isShowing()) {
+            if(spanX>0) posX=clamp((startX+dx)/spanX);
+            if(spanY>0) posY=clamp((startY+dy)/spanY);
+            moveLauncher();
+        }
+        if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_POINTER_UP) {
+            pointer=-1; v.setPressed(false);
+            if(dragged) prefs.edit().putFloat("x",posX).putFloat("y",posY).apply();
+            else v.performClick();
+        }
+        return true;
     }
 
     private synchronized void showPanel() {
         if(destroyed) return;
         opened=true; preview=0; refresh=true;
         send("resetPreview()");
-        button.setVisibility(View.GONE);
+        launcher.dismiss();
         panel.setVisibility(View.VISIBLE);
         panel.requestFocus();
     }
 
     private synchronized void hidePanel(int mode) {
         if(destroyed) return;
-        opened=false; preview=(playing && mode==2)?2:0;
+        opened=false;
+        stopCapture();
+        preview=(playing && mode==2)?2:0;
         panel.setVisibility(View.INVISIBLE);
-        button.setText(preview==2 ? "‹  MENU" : "◇  OPEN MENU");
-        button.setVisibility(View.VISIBLE);
-        button.post(() -> place(button.getX(),button.getY()));
+        button.setContentDescription(preview==2 ? "Return to menu" : "Open menu");
+        layoutLauncher();
         surface.requestFocus();
     }
 
@@ -144,6 +255,7 @@ final class MenuOverlay {
                 if(destroyed) return;
                 root.setVisibility(View.VISIBLE);
                 ready=true;
+                layoutLauncher();
             });
         }
         @JavascriptInterface public void change(int key,float value) {
@@ -162,11 +274,20 @@ final class MenuOverlay {
             ui.post(() -> {
                 synchronized(MenuOverlay.this) {
                     if(!opened || destroyed) return;
-                    preview=on && playing && Build.VERSION.SDK_INT>=26 ? 1 : 0;
-                    if(preview==1 && !copying) capture();
+                    if(!on || !playing || Build.VERSION.SDK_INT<26) { stopCapture(); return; }
+                    if(preview==1) return;
+                    stopCapture();
+                    preview=1;
+                    // Allow the engine to enter third person before the first frame.
+                    ui.postDelayed(nextCapture,180);
                 }
             });
         }
+    }
+
+    private void stopCapture() {
+        preview=0; failures=0; generation++;
+        ui.removeCallbacks(nextCapture);
     }
 
     private void send(String js) {
@@ -186,6 +307,12 @@ final class MenuOverlay {
             if(edits[k]>=0) values[k]=edits[k];
             edits[k]=-1;
         }
+        int tint=(int)values[37];
+        int color=tint==1 ? 0xff00a8ff : tint==2 ? 0xffa06bff : tint==3 ? 0xff2fe08a : 0xffff2e43;
+        if(color!=lastAccent) {
+            lastAccent=color;
+            ui.post(() -> { button.accent=color; button.invalidate(); });
+        }
         values[n]=opened?1:0; values[n+1]=preview==0?0:1; values[n+2]=action;
         if(opened && refresh && action==0) {
             refresh=false;
@@ -201,31 +328,43 @@ final class MenuOverlay {
     // Copy only the SDL surface. The menu and Android's other windows are never captured.
     private void capture() {
         if(Build.VERSION.SDK_INT<26 || destroyed || !opened || preview!=1 || copying) return;
-        if(!surface.getHolder().getSurface().isValid()) { ui.postDelayed(this::capture,300); return; }
+        if(!surface.getHolder().getSurface().isValid()) { retryCapture(); return; }
         Rect bounds=surface.getHolder().getSurfaceFrame();
         int h=bounds.height(),w=bounds.width(),half=Math.min(w/2,h/3);
-        if(half<1) { ui.postDelayed(this::capture,300); return; }
+        if(half<1) { retryCapture(); return; }
         if(frame==null) frame=Bitmap.createBitmap(220,330,Bitmap.Config.ARGB_8888);
         copying=true;
+        final int request=generation;
         try {
             PixelCopy.request(surface,new Rect(w/2-half,0,w/2+half,h),frame,status -> {
                 copying=false;
                 if(destroyed || !opened || preview!=1) return;
+                if(request!=generation) { ui.removeCallbacks(nextCapture); ui.postDelayed(nextCapture,180); return; }
                 if(status==PixelCopy.SUCCESS) {
+                    failures=0;
                     ByteArrayOutputStream out=new ByteArrayOutputStream();
                     frame.compress(Bitmap.CompressFormat.JPEG,78,out);
                     send("paint('"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP)+"')");
-                }
-                ui.postDelayed(this::capture,166);
+                } else { retryCapture(); return; }
+                ui.postDelayed(nextCapture,166);
             },ui);
         } catch(IllegalArgumentException ex) {
             copying=false;
-            ui.postDelayed(this::capture,400);
+            retryCapture();
         }
+    }
+
+    private void retryCapture() {
+        if(++failures>=6) {
+            stopCapture();
+            send("previewFailed()");
+        } else ui.postDelayed(nextCapture,300);
     }
 
     void destroy() {
         destroyed=true;
+        stopCapture();
+        launcher.dismiss();
         ui.removeCallbacksAndMessages(null);
         root.removeView(panel);
         panel.removeJavascriptInterface("PanelHost");

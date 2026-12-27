@@ -45,10 +45,6 @@ input[type=range]{appearance:none;flex:1;min-width:0;height:26px;background:line
 input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:#fff}
 output{color:#ddd}
 .btn{flex:1;height:31px;background:#191919;border-radius:4px}
-#pv{display:block;width:100%;height:220px;stroke:none}
-#pv .p{display:none}#pv .p.show{display:inline}
-#pv text{fill:#fff;stroke:none;font-size:13px;text-anchor:middle}
-#guy{fill:#3a3a3a;stroke:none}#pv.chams #guy{fill:#a64dff}
 #open{display:none;position:fixed;top:12px;left:12px;background:#111;border-bottom:2px solid var(--a);padding:10px 16px}
 :focus-visible{outline:1px solid #fff}
 @media(orientation:portrait){#wrap{width:440px;height:700px;grid-template-columns:130px 1fr}#cols{columns:1}}
@@ -103,8 +99,11 @@ input[type=range]{background:linear-gradient(var(--a),var(--a)) 0/var(--p) 6px n
 @keyframes fade{from{opacity:0}}
 body{background:transparent;user-select:none;-webkit-user-select:none}
 #wrap{transform-origin:center}
-#live{width:100%;height:220px;object-fit:contain;background:#101010;display:none}
-#stage.active #live{display:block}#stage.active #pv{display:none}
+#stage{position:relative;display:grid;place-items:center;height:220px;background:#101010;border:1px solid #202020;border-radius:4px;overflow:hidden}
+#stage .state{color:#aaa;font-size:12px;text-align:center;padding:16px;line-height:1.5}
+#live{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#stage.active #live{display:block}
+#stage.active .state{display:none}
 .actions{display:flex;gap:5px;margin-top:5px}
 .actions button{border:1px solid #2b2b2b;color:#eee;font-size:12px}
 .actions button.on{border-color:var(--a);color:var(--a)}
@@ -155,28 +154,23 @@ Settings:['<path d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4"/>',{
  'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])],
  'Local Steam ID':[{t:'b'}]}]
 };
-const preview=()=>`<svg id="pv" viewBox="0 0 200 270">
-<path class="p" data-on="snap" d="M100 270V236" stroke="var(--a)"/>
-<rect class="p" data-on="fill" x="54" y="36" width="92" height="200" style="fill:var(--a);opacity:.1;stroke:none"/>
-<g id="guy"><circle cx="100" cy="60" r="19"/><path d="M78 84h44l18 66-14 4-10-36v40l10 76h-19l-7-64-7 64H74l10-76v-40l-10 36-14-4z"/></g>
-<path class="p" data-on="skel" stroke="#fff" d="M100 60v94l-17 76M100 154l17 76M67 148l17-58h32l17 58"/>
-${S.style==='Corners'?'<path class="p" data-on="box" d="M78 36H54V70 M122 36H146V70 M54 202V236H78 M146 202V236H122" stroke="var(--a)"/>':'<rect class="p" data-on="box" x="54" y="36" width="92" height="200" rx="'+(S.style==='Rounded'?8:0)+'" stroke="var(--a)"/>'}
-<circle class="p" data-on="circ" cx="100" cy="60" r="32" stroke="var(--a)" stroke-dasharray="5 4"/>
-<text class="p" data-on="nick" x="100" y="28">Player</text><text class="p" data-on="dl" x="100" y="254">24 m</text></svg>`;
 function row(o){
- if(o.t=='p')return `<div id="stage" class="${inline?'active':''}">${preview()}<img id="live" alt="Third-person view"></div><div class="actions"><button class="btn ${inline?'on':''}" data-live="card" ${playing&&canCopy?'':'disabled'}>${inline?'Stop':'Live'}</button><button class="btn" data-live="full" ${playing?'':'disabled'}>Third person</button></div><div id="note">${!playing?'Join a round to preview your player.':!S.esp?'Enable ESP to show the overlay.':inline?'Live · your player':canCopy?'Tap Live to preview your player.':'Use Third person for live preview.'}</div>`;
+ if(o.t=='p'){
+  const status=!playing?'Join a round to preview your player.':!canCopy?'Open Third person to preview your player.':failed?'Live preview unavailable. Try Third person.':'Starting live preview…';
+  return `<div id="stage"><span class="state">${status}</span><img id="live" alt="Live player preview"></div><div class="actions"><button class="btn ${inline?'on':''}" data-live="card" ${playing&&canCopy?'':'disabled'}>${failed?'Retry live':'Live'}</button><button class="btn" data-live="full" ${playing?'':'disabled'}>Third person</button></div><div id="note">${playing&&!S.esp?'Enable ESP to show the overlay.':inline?'Live · your player':''}</div>`;
+ }
  if(o.t=='b')return `<div class="field">${S.steam}<div class="rg" style="margin-top:6px"><button class="btn" style="width:auto;font-size:13px" data-id="r">Random</button><button class="btn" style="width:auto;font-size:13px" data-id="c">Clear</button></div></div>`;
  if(o.need&&!S[o.need])return '';
  if(o.t=='t')return `<label class="chk"><input type="checkbox" class="sw" data-k="${o.k}" ${S[o.k]?'checked':''}>${o.l}</label>`;
  if(o.t=='s')return `<div class="field">${o.l}<div class="dd" data-k="${o.k}"><button class="dd-btn" data-dd="1" aria-expanded="false"><span>${S[o.k]}</span><i class="arr"></i></button><div class="dd-list"><div>${o.o.map(v=>`<button class="opt ${S[o.k]==v?'on':''}" data-val="${v}">${v}</button>`).join('')}</div></div></div></div>`;
  return `<div class="field"><div><span>${o.l}</span><output>(${S[o.k]}${o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
 }
-let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false;
+let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
 const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade"];
 const controls=[];Object.values(tabs).forEach(t=>Object.values(t[1]).forEach(rows=>controls.push(...rows)));
 function receive(values,steam,active,copy){
  playing=active;canCopy=copy;S.steam=steam;
- if(!active)inline=false;
+ if(!active){stopLive();failed=false;}
  for(const o of controls){
   const i=keys.indexOf(o.k);if(i<0)continue;
   const v=values[i];
@@ -190,16 +184,19 @@ function save(k){
  const v=o.t==='s'?o.o.indexOf(S[k])+(k==='style'?1:0):Number(S[k])/(k==='history'?1000:k==='scale'?100:1);
  host.change(i,v);
 }
-function paint(s){const img=$('live');if(inline&&img)img.src='data:image/jpeg;base64,'+s}
-function stopLive(){if(inline){inline=false;host&&host.live(false)}}
-function resetPreview(){stopLive();render();fit()}
-
+function paint(s){
+ if(!inline||!$('live'))return;
+ lastFrame=s;
+ $('live').src='data:image/jpeg;base64,'+s;
+ $('stage').classList.add('active');
+}
+function stopLive(){
+ if(inline&&host)host.live(false);
+ inline=false;lastFrame='';
+}
+function previewFailed(){failed=true;stopLive();render()}
+function resetPreview(){playing=false;failed=false;stopLive();render();fit()}
 function sync(){
- document.querySelectorAll('.p').forEach(e=>e.classList.toggle('show',S[e.dataset.on]&&(e.dataset.on!=='fill'||S.box)&&(S.esp||e.dataset.on==='circ')));
- const pv=$('pv');if(pv){
-   pv.classList.toggle('chams',S.chams);
-   pv.querySelector('[data-on=box]').style.filter=S.outline?'drop-shadow(0 0 1px #000)':'none';
- }
  document.documentElement.style.setProperty('--a',{Red:'#ff2e43',Blue:'#00a8ff',Purple:'#a06bff',Green:'#2fe08a'}[S.color]);
 }
 function nav(){
@@ -209,10 +206,14 @@ function nav(){
 let last='Aim';
 function render(){
  $('cols').classList.toggle('visual',cur==='Visuals');
- if(cur!=='Visuals'||O['ESP preview']===false)stopLive();
+ const visible=cur==='Visuals'&&O['ESP preview']!==false;
+ if(!visible)failed=false;
+ if(!visible||!playing||!canCopy||failed)stopLive();
+ else if(!inline&&host){inline=true;host.live(true)}
  const y=$('page').scrollTop,changed=cur!=last;nav();last=cur;
  if(changed){const c=$('cols');c.classList.remove('fade');void c.offsetWidth;c.classList.add('fade')}
  $('cols').innerHTML=Object.entries(tabs[cur][1]).map(([n,rows])=>`<section class="card ${O[n]===false?'':'open'}" id="c-${n}"><button class="head" data-card="${n}">${n}<i class="arr"></i></button><div class="body">${rows.map(row).join('')}</div></section>`).join('');
+ if(inline&&lastFrame)paint(lastFrame);
  $('page').scrollTop=y;sync();
 }
 function fit(){
@@ -228,8 +229,8 @@ document.onclick=e=>{
  const d=b.dataset;
  if(d.dd){b.setAttribute('aria-expanded',b.parentElement.classList.toggle('open'));return}
  if(d.live){
-  if(d.live==='full'){stopLive();host&&host.close(2)}
-  else {inline=!inline;host&&host.live(inline);render()}return
+  if(d.live==='full'){playing=false;stopLive();host&&host.close(2)}
+  else if(!inline){failed=false;render()}return
  }
  if(d.val){const k=b.closest('.dd').dataset.k;S[k]=d.val;save(k);render();return}
  if(d.tab){cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
@@ -237,7 +238,7 @@ document.onclick=e=>{
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
  else if(d.card){O[d.card]=O[d.card]===false;render()}
  else if(d.id){host&&host.idAction(d.id=='r'?1:2)}
- else if(b.id=='x'&&host){stopLive();host.close(0)}
+ else if(b.id=='x'&&host){playing=false;stopLive();host.close(0)}
  else vis(b.id=='open');
 };
 $('page').oninput=e=>{
