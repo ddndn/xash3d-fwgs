@@ -895,7 +895,7 @@ CL_RunUsercmd
 Runs prediction code for user cmd
 =================
 */
-static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u, qboolean runfuncs, double *time, unsigned int random_seed )
+static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u, qboolean runfuncs, double *time, unsigned int random_seed, usercmd_t *output )
 {
 	usercmd_t		cmd;
 
@@ -908,9 +908,9 @@ static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u,
 
 		split = *u;
 		split.msec /= 2;
-		CL_RunUsercmd( from, &temp, &split, runfuncs, time, random_seed );
+		CL_RunUsercmd( from, &temp, &split, runfuncs, time, random_seed, output );
 		split.impulse = split.weaponselect = 0;
-		CL_RunUsercmd( &temp, to, &split, runfuncs, time, random_seed );
+		CL_RunUsercmd( &temp, to, &split, runfuncs, time, random_seed, output && output->viewangles[0]==split.viewangles[0] && output->viewangles[1]==split.viewangles[1] ? output : NULL );
 		return;
 	}
 
@@ -933,30 +933,36 @@ static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u,
 		else cl.local.lastground = clgame.pmove->onground; // world(0) or in air(-1)
 	}
 
-	// Only commit changes to the new outgoing command. Prediction replays,
-	// split substeps and spectator playback must not edit buffered commands.
-	const qboolean currentShot = runfuncs && !cls.spectator && !cls.demoplayback &&
+	// Keep replays and already sent commands immutable.
+	qboolean fresh = output && runfuncs && !cls.spectator && !cls.demoplayback &&
 		random_seed == (unsigned int)cls.netchan.outgoing_sequence &&
-		u == &cl.commands[random_seed & CL_UPDATE_MASK].cmd &&
-		cl.local.health > 0 && cls.key_dest == key_game &&
-		Cvar_VariableValue( "z0h1xx3d_nospread" ) != 0.0f;
-	const float beforePitch = cmd.viewangles[PITCH], beforeYaw = cmd.viewangles[YAW];
-	clgame.dllFuncs.pfnPostRunCmd( from, to, &cmd, runfuncs, *time, random_seed );
-	if( currentShot )
+		cl.local.health > 0 && cls.key_dest == key_game;
+	float beforePitch = cmd.viewangles[PITCH], beforeYaw = cmd.viewangles[YAW];
+	if( fresh && (u->buttons & 1) && Cvar_VariableValue("z0h1xx3d_norecoil") )
 	{
-		float dp = cmd.viewangles[PITCH] - beforePitch;
-		float dy = cmd.viewangles[YAW] - beforeYaw;
-		if( (dp != 0 || dy != 0) && fabsf( dp ) <= 45.0f && fabsf( dy ) <= 90.0f )
+		cmd.viewangles[PITCH] -= from->client.punchangle[PITCH];
+		cmd.viewangles[YAW] -= from->client.punchangle[YAW];
+	}
+	float pitch = cmd.viewangles[PITCH], yaw = cmd.viewangles[YAW];
+	clgame.dllFuncs.pfnPostRunCmd( from, to, &cmd, runfuncs, *time, random_seed );
+	if( fresh )
+	{
+		if( Cvar_VariableValue("z0h1xx3d_nospread") )
 		{
-			float delta = dy * 0.01745329252f;
-			float fwd = u->forwardmove, side = u->sidemove;
-			u->viewangles[PITCH] = bound( -89.0f, u->viewangles[PITCH] + dp, 89.0f );
-			u->viewangles[YAW] += dy;
-			u->forwardmove = fwd * cosf( delta ) - side * sinf( delta );
-			u->sidemove = fwd * sinf( delta ) + side * cosf( delta );
+			pitch=cmd.viewangles[PITCH];
+			yaw=cmd.viewangles[YAW];
+		}
+		float dp=pitch-beforePitch, dy=yaw-beforeYaw;
+		if( (dp != 0 || dy != 0) && fabsf(dp)<=45 && fabsf(dy)<=90 )
+		{
+			float delta=dy*0.01745329252f;
+			float fwd=output->forwardmove, side=output->sidemove;
+			output->viewangles[PITCH]=bound(-89.0f,output->viewangles[PITCH]+dp,89.0f);
+			output->viewangles[YAW]+=dy;
+			output->forwardmove=fwd*cosf(delta)-side*sinf(delta);
+			output->sidemove=fwd*sinf(delta)+side*cosf(delta);
 		}
 	}
-
 
 	*time += (double)cmd.msec / 1000.0;
 }
@@ -978,7 +984,7 @@ void CL_MoveSpectatorCamera( void )
 
 	CL_SetUpPlayerPrediction( false, true );
 	CL_SetSolidPlayers( cl.playernum );
-	CL_RunUsercmd( &cls.spectator_state, &cls.spectator_state, &cl.cmd, true, &time, (uint)( time * 100.0 ));
+	CL_RunUsercmd( &cls.spectator_state, &cls.spectator_state, &cl.cmd, true, &time, (uint)( time * 100.0 ), NULL );
 
 	VectorCopy( cls.spectator_state.client.velocity, cl.simvel );
 	VectorCopy( cls.spectator_state.client.origin, cl.simorg );
@@ -1067,7 +1073,7 @@ void CL_PredictMovement( qboolean repredicting )
 		to_cmd = &cl.commands[current_command_mod];
 		runfuncs = ( !repredicting && !to_cmd->processedfuncs );
 
-		CL_RunUsercmd( from, to, &to_cmd->cmd, runfuncs, &time, current_command );
+		CL_RunUsercmd( from, to, &to_cmd->cmd, runfuncs, &time, current_command, &to_cmd->cmd );
 		VectorCopy( to->playerstate.origin, cl.local.predicted_origins[current_command_mod] );
 		to_cmd->processedfuncs = true;
 

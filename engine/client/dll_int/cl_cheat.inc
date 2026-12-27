@@ -9,41 +9,40 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", 0, "boxes on enemies" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", 0, "aim assist" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_fov, "15", 0, "aim cone, degrees" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_smooth, "4", 0, "1 = snap" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_always, "0", 0, "0 = aim only while firing" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", FCVAR_ARCHIVE, "boxes on enemies" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", FCVAR_ARCHIVE, "aim assist" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_fov, "15", FCVAR_ARCHIVE, "aim cone, degrees" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_smooth, "4", FCVAR_ARCHIVE, "1 = snap" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_always, "0", FCVAR_ARCHIVE, "0 = aim only while firing" );
 
-static CVAR_DEFINE_AUTO( z0h1xx3d_esp_lines, "1", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_esp_names, "1", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_esp_distance, "1", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_esp_tags, "1", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_esp_teammates, "0", 0, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_lines, "1", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_names, "1", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_distance, "1", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_tags, "1", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_teammates, "0", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_max_distance, "100", FCVAR_ARCHIVE, "maximum ESP distance in meters; 0 disables limit" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone, "0", 0, "0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_prediction, "1", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_lead_ms, "80", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_fov_circle, "1", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_aim, "0", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_fov, "30", 0, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_bone, "0", 0, "0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_rage, "0", 0, "silent aim rage mode" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_visible, "1", 0, "require a clear line of sight" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", 0, "0 enemies, 1 teammates, 2 everyone" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", 0, "silent aim requires a clear line of sight" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", 0, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", 0, "automatic jump while grounded" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", 0, "compensate predicted CS bullet spread" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", 0, "trigger_bone" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_ms, "120", 0, "trigger_ms" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_skeleton, "0", 0, "skeleton" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_thirdperson, "0", 0, "thirdperson" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_triggerbot, "0", 0, "fire on enemy under crosshair" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_chams, "0", 0, "studio player tint" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_noflash, "0", 0, "hide white flash fades" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_nosmoke, "0", 0, "skip smoke grenade clouds" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_norecoil, "0", 0, "remove view punch" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone, "0", FCVAR_ARCHIVE, "0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_prediction, "1", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_lead_ms, "80", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_fov_circle, "1", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_silent_aim, "0", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_silent_fov, "30", FCVAR_ARCHIVE, "" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_silent_bone, "0", FCVAR_ARCHIVE, "0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_silent_rage, "0", FCVAR_ARCHIVE, "silent aim rage mode" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_visible, "1", FCVAR_ARCHIVE, "require a clear line of sight" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", FCVAR_ARCHIVE, "0 enemies, 1 teammates, 2 everyone" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", FCVAR_ARCHIVE, "silent aim requires a clear line of sight" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", FCVAR_ARCHIVE, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", FCVAR_ARCHIVE, "automatic jump while grounded" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_ARCHIVE, "compensate predicted CS bullet spread" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", FCVAR_ARCHIVE, "trigger_bone" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_ms, "120", FCVAR_ARCHIVE, "trigger_ms" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_skeleton, "0", FCVAR_ARCHIVE, "skeleton" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_thirdperson, "0", FCVAR_ARCHIVE, "thirdperson" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_triggerbot, "0", FCVAR_ARCHIVE, "fire on enemy under crosshair" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_noflash, "0", FCVAR_ARCHIVE, "hide white flash fades" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_nosmoke, "0", FCVAR_ARCHIVE, "skip smoke grenade clouds" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_norecoil, "0", FCVAR_ARCHIVE, "remove view punch" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_btn_x, "0.20", FCVAR_ARCHIVE, "open button horizontal position (0-1)" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_btn_y, "0.01", FCVAR_ARCHIVE, "open button vertical position (0-1)" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_steam_id,        "", FCVAR_ARCHIVE, "custom steam id (32 hex)" );
@@ -78,8 +77,8 @@ static convar_t *rebash_kz_bhop_scroll_need = NULL;
 static convar_t *rebash_kz_bhop_standup_dist = NULL;
 static convar_t *rebash_kz_bhop_break_anim = NULL;
 static convar_t *rebash_kz_bhop_notouch = NULL;
-static CVAR_DEFINE_AUTO( z0h1xx3d_bone_aim,        "1", 0, "bone aimbot (needs HPP_GetBoneTransform)" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone_group,  "11", 0, "bone index for aim (11 = head on stock models)" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_bone_aim,        "1", FCVAR_ARCHIVE, "bone aimbot (needs HPP_GetBoneTransform)" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone_group,  "11", FCVAR_ARCHIVE, "bone index for aim (11 = head on stock models)" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_steam_id,        "", FCVAR_ARCHIVE, "custom steam id (32 hex)" );
 
 static convar_t *rebash_kz_bhop_scroll = NULL;
@@ -92,8 +91,8 @@ static convar_t *rebash_kz_bhop_scroll_need = NULL;
 static convar_t *rebash_kz_bhop_standup_dist = NULL;
 static convar_t *rebash_kz_bhop_break_anim = NULL;
 static convar_t *rebash_kz_bhop_notouch = NULL;
-static CVAR_DEFINE_AUTO( z0h1xx3d_bone_aim,        "1", 0, "bone aimbot (needs HPP_GetBoneTransform)" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone_group,  "11", 0, "bone index for aim (11 = head on stock models)" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_bone_aim,        "1", FCVAR_ARCHIVE, "bone aimbot (needs HPP_GetBoneTransform)" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone_group,  "11", FCVAR_ARCHIVE, "bone index for aim (11 = head on stock models)" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_steam_id,        "", FCVAR_ARCHIVE, "custom steam id (32 hex)" );
 
 static convar_t *rebash_kz_bhop_scroll = NULL;
@@ -138,7 +137,6 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_skeleton );
 	Cvar_RegisterVariable( &z0h1xx3d_thirdperson );
 	Cvar_RegisterVariable( &z0h1xx3d_triggerbot );
-	Cvar_RegisterVariable( &z0h1xx3d_chams );
 	Cvar_RegisterVariable( &z0h1xx3d_noflash );
 	Cvar_RegisterVariable( &z0h1xx3d_nosmoke );
 	Cvar_RegisterVariable( &z0h1xx3d_norecoil );
@@ -415,8 +413,8 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 #define MENU_BTN_SLOP     18.0f
 
 // Dark red palette
-#define MC_BG_MAIN        16, 19, 28
-#define MC_BG_SIDEBAR     20, 24, 35
+#define MC_BG_MAIN        28, 29, 31
+#define MC_BG_SIDEBAR     46, 47, 50
 #define MC_BG_CARD        26, 32, 46
 #define MC_BG_INPUT       17, 22, 33
 #define MC_BG_POPUP       34, 43, 59
@@ -424,7 +422,7 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 #define MC_BORDER_DIV     41, 49, 66
 #define MC_BORDER_CARD    48, 59, 79
 #define MC_BORDER_INPUT   56, 69, 92
-#define MC_ACCENT         112, 209, 255
+#define MC_ACCENT         255, 61, 77
 #define MC_ACCENT_HOVER   102, 239, 201
 #define MC_ACCENT_TINT    36, 47, 79
 #define MC_ACCENT_BORDER  68, 94, 155
@@ -1978,63 +1976,34 @@ static qboolean Menu_Inside( float x, float y, float w, float h )
 }
 
 // Row centers are also the touch anchors. Keep adjacent hit areas disjoint.
-static void Menu_Panel( float x, float y, float w, float h, const char *label, int id )
+static void Menu_Row(float y,const char *name,convar_t *v)
 {
-	Menu_RoundRect( x, y, w, h, 15, MC_BG_CARD, 255 );
-	Menu_RoundBorder( x, y, w, h, 15, 1, MC_BORDER_CARD, 255 );
-	if( id == 0 ) Menu_IconTarget( x+28, y+27, 8, MC_ACCENT, 255 );
-	else if( id == 1 ) Menu_IconEye( x+28, y+27, 11, 7, true, 169,157,255,255 );
-	else if( id == 2 ) Menu_IconEye( x+28, y+27, 11, 7, false, MC_ACCENT,255 );
-	else if( id == 3 ) Menu_IconMovement( x+28,y+27,9,MC_ACCENT,255 );
-	else Menu_IconSliders( x+28,y+27,9,MC_ACCENT,255 );
-	Menu_TextEx( x+50,y+27,label,true,17,0,MC_TEXT_PRI,255 );
-	Menu_Fill( x+18,y+53,w-36,1,MC_BORDER_CARD,255 );
+	if(menu.click && Menu_Inside(106,y-29,822,58)){
+		Cvar_SetValue(v->name,!v->value);
+		menu.click=false;
+	}
+	Menu_RoundBorder(120,y-14,28,28,7,2,61,62,66,255);
+	if(v->value){
+		Menu_RoundRect(120,y-14,28,28,7,MC_ACCENT,255);
+		Menu_LineCap(128,y,133,y+5,2,24,24,27,255);
+		Menu_LineCap(133,y+5,141,y-5,2,24,24,27,255);
+	}
+	Menu_TextEx(176,y,name,false,20,0,MC_TEXT_PRI,255);
 }
-
-static void Menu_SwitchRow( float x, float y, float w, const char *label, convar_t *v )
+static void Menu_Bar(float y,const char *name,convar_t *v,float lo,float hi,const char *unit,int id)
 {
-	if( menu.click && Menu_Inside( x-4,y-23,w+8,46 ))
-	{
-		Cvar_SetValue( v->name, v->value ? 0 : 1 );
-		menu.click = false;
+	if(menu.click && Menu_Inside(650,y-28,276,56)){menu.active_slider=id;menu.click=false;}
+	if(menu.active_slider==id){
+		float t=bound(0,((menu.x-menu.ox)/menu.scale-665)/245,1);
+		Cvar_SetValue(v->name,floorf(lo+(hi-lo)*t+0.5f));
+		if(!menu.down) menu.active_slider=-1;
 	}
-	Menu_TextEx( x,y,label,false,15,0,MC_TEXT_SEC,255 );
-	float right = x+w;
-	if( v->value )
-	{
-		Menu_RoundRect( right-42,y-12,42,24,12,MC_ACCENT,255 );
-		Menu_Circle( right-12,y,8,12,44,38,255 );
-	}
-	else
-	{
-		Menu_RoundRect( right-42,y-12,42,24,12,MC_SWITCH_OFF,255 );
-		Menu_Circle( right-30,y,8,MC_SWITCH_KNOB_OF,255 );
-	}
-}
-
-static void Menu_Range( float x,float y,float w,const char *label,convar_t *v,
-	float lo,float hi,const char *unit,int id )
-{
-	float step = 1.0f;
-	if( menu.click && Menu_Inside( x-6,y-4,w+12,30 ))
-	{
-		menu.active_slider = id;
-		menu.click = false;
-	}
-	if( menu.active_slider == id )
-	{
-		float p = bound( 0.0f, ((menu.x-menu.ox)/menu.scale-x)/w, 1.0f );
-		float value = floorf( (lo+(hi-lo)*p)*step+0.5f ) / step;
-		if( fabsf( value-v->value ) > 0.001f ) Cvar_SetValue( v->name,value );
-		if( !menu.down ) menu.active_slider = -1;
-	}
-	float t = bound( 0.0f,(v->value-lo)/(hi-lo),1.0f );
-	Menu_TextEx( x,y-11,label,false,14,0,MC_TEXT_SEC,255 );
-	Menu_TextEx( x+w,y-11,va( step > 1 ? "%.1f%s" : "%.0f%s",v->value,unit ),true,14,2,MC_ACCENT,255 );
-	Menu_RoundRect( x,y+8,w,5,2.5f,MC_SLIDER_TRACK,255 );
-	if( w*t > 5 ) Menu_RoundRect( x,y+8,w*t,5,2.5f,MC_ACCENT,255 );
-	Menu_Circle( x+w*t,y+10.5f,11,MC_ACCENT,35 );
-	Menu_Circle( x+w*t,y+10.5f,6.7f,MC_ACCENT,255 );
+	float f=bound(0,(v->value-lo)/(hi-lo),1);
+	Menu_TextEx(176,y,name,false,20,0,MC_TEXT_PRI,255);
+	Menu_TextEx(628,y,va("%.0f%s",v->value,unit),false,18,2,MC_TEXT_SEC,255);
+	Menu_RoundRect(655,y-3,265,6,3,61,62,66,255);
+	Menu_RoundRect(655,y-10,20+245*f,20,10,MC_ACCENT,255);
+	Menu_Circle(665+245*f,y,4,25,25,28,255);
 }
 
 static void Menu_ComboCol( float x, float y, float w, const char *label, convar_t *var,
@@ -2046,7 +2015,7 @@ static void Menu_ComboCol( float x, float y, float w, const char *label, convar_
 	float item_h = 42.0f;
 	qboolean is_open = ( menu.open_combo == combo_id );
 
-	if( menu.click && Menu_Inside( x-140, by-4, w+144, bh+8 ))
+	if( menu.click && Menu_Inside( 110, by-4, 816, bh+8 ))
 	{
 		if( is_open )
 		{
@@ -2061,7 +2030,7 @@ static void Menu_ComboCol( float x, float y, float w, const char *label, convar_
 		menu.click = false;
 	}
 
-	Menu_TextEx( x-144, y, label, false, 15, 0, MC_TEXT_SEC, 255 );
+	Menu_TextEx( 176, y, label, false, 20, 0, MC_TEXT_SEC, 255 );
 	Menu_RoundRect( x, by, w, bh, 6.0f, MC_BG_INPUT, 255 );
 	if( is_open )
 		Menu_RoundBorder( x, by, w, bh, 6.0f, 1.2f, MC_ACCENT_HOVER, 255 );
@@ -2155,45 +2124,6 @@ static void Menu_ActionButton( float x, float y, float w, float h, const char *l
 		if( fn ) fn();
 		menu.click = false;
 	}
-}
-
-static void Menu_NavItem( int idx, const char *label, float y )
-{
-	qboolean active = ( menu.tab == idx );
-	float icx = MENU_NAV_X + 20.0f;
-	float icy = y + MENU_NAV_H * 0.5f;
-
-	if( menu.click && Menu_Inside( MENU_NAV_X, y, MENU_NAV_W, MENU_NAV_H ))
-	{
-		if( menu.tab != idx )
-		{
-			menu.tab = idx;
-			menu.active_slider = -1;
-			menu.open_combo = -1;
-			menu_popup.active = false;
-		}
-		menu.click = false;
-	}
-	active = ( menu.tab == idx );
-
-	if( active )
-	{
-		Menu_RoundRect( MENU_NAV_X, y, MENU_NAV_W, MENU_NAV_H, 8.0f, MC_ACCENT_TINT, 255 );
-		Menu_RoundBorder( MENU_NAV_X, y, MENU_NAV_W, MENU_NAV_H, 8.0f, 0.9f, MC_ACCENT_BORDER, 255 );
-		Menu_RoundRect( 0.0f, y + 9.0f, 3.2f, MENU_NAV_H - 18.0f, 1.6f, MC_ACCENT, 255 );
-	}
-
-	if( idx == 0 )
-		Menu_IconTarget( icx, icy, 6.2f, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
-	else if( idx == 1 )
-		Menu_IconEye( icx, icy, 8.0f, 5.0f, false, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
-	else if( idx == 2 )
-		Menu_IconMovement( icx, icy, 7.2f, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
-	else
-		Menu_IconSliders( icx, icy, 6.8f, active ? 112 : 148, active ? 209 : 164, active ? 255 : 191, 255 );
-
-	Menu_TextEx( MENU_NAV_X + 40.0f, icy, label, active, 15.5f, 0,
-		active ? 240 : 182, active ? 240 : 182, active ? 245 : 194, 255 );
 }
 
 static void Menu_RightChevron( float cx, float cy, float hw, float hh, float thick, int r, int g, int b, int a )
@@ -2343,12 +2273,15 @@ static void Menu_DrawOpenButton( void )
 
 static void Cheat_Menu( void )
 {
-	static const char *nav_labels[] = { "Aim", "Visuals", "Movement", "Misc" };
-	static const char *titles[] = { "Aim settings", "Player visuals", "Movement", "Miscellaneous" };
+	static const char *titles[]={"Aimbot","Silent aim","Movement","Visuals","Misc","Settings"};
+	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop","visuals skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke","settings prediction steam fov"};
+	static int search;
+	static char query[14];
+	static double saving;
 	static const char *bones[] = { "Head", "Neck", "Chest", "Stomach", "Pelvis" };
 	static const char *targets[] = { "Enemies", "Teammates", "Both" };
 	float W = refState.width, H = refState.height;
-	const float a = 236, b = 604;
+	
 
 	menu.scale = Q_min( W / MENU_W, H / MENU_H ) * 0.94f;
 	menu.ox = ( W - MENU_W * menu.scale ) * 0.5f;
@@ -2380,7 +2313,7 @@ static void Cheat_Menu( void )
 	}
 
 	// Close on the single visible button or outside the panel.
-	if( menu.click && ( Menu_Inside( 882,12,58,58 )
+	if( menu.click && ( Menu_Inside( 875,14,68,68 )
 		|| !Menu_Inside( -8.0f, -8.0f, MENU_W + 16.0f, MENU_H + 16.0f )))
 	{
 		menu.open = false;
@@ -2392,104 +2325,98 @@ static void Cheat_Menu( void )
 		return;
 	}
 
-	// Layered dark window drop shadow
-	Menu_RoundRect( -5.0f, 5.0f, MENU_W + 10.0f, MENU_H + 12.0f, MENU_RADIUS + 6.0f, 0, 0, 0, 42 );
-	Menu_RoundRect( -2.0f, 3.0f, MENU_W + 4.0f, MENU_H + 6.0f, MENU_RADIUS + 3.0f, 0, 0, 0, 56 );
-	Menu_RoundRect( 0.0f, 2.0f, MENU_W, MENU_H + 2.0f, MENU_RADIUS + 1.0f, 0, 0, 0, 72 );
-
-	// Main dark window body
-	Menu_RoundRect( 0.0f, 0.0f, MENU_W, MENU_H, MENU_RADIUS, MC_BG_MAIN, 255 );
-
-	// Left sidebar background (rounded left corners)
-	Menu_RoundRectEx( 0.0f, 0.0f, MENU_SIDEBAR_W, MENU_H, MENU_RADIUS,
-		true, false, false, true, MC_BG_SIDEBAR, 255 );
-
-	Menu_Fill( 192,0,1,540,MC_BORDER_DIV,255 );
-	Menu_RoundRect( 19,24,38,38,11,MC_ACCENT,255 );
-	Menu_LineCap( 30,35,46,35,3,MC_BG_MAIN,255 );
-	Menu_LineCap( 46,35,30,51,3,MC_BG_MAIN,255 );
-	Menu_LineCap( 30,51,46,51,3,MC_BG_MAIN,255 );
-	Menu_TextEx( 68,43,"z0h1xx3D",true,19,0,MC_TEXT_PRI,255 );
-	for( int j=0;j<32;j++ )
-		Menu_Fill(216+22*j,71,22,2,112+j*2,209-j*3,255,215);
-	Menu_TextEx( 23,99,"MODULES",true,12,0,MC_TEXT_MUTED,255 );
-	for( int i=0; i<4; ++i )
-		Menu_NavItem( i,nav_labels[i],MENU_NAV_Y0+i*(MENU_NAV_H+MENU_NAV_GAP) );
-	for( int j=0;j<18;j++ )
-	{
-		float y=431-16*sinf(j*0.44f)-j*1.3f;
-		Menu_Line(21+j*7,y,33+j*7,y-16,2,112+j*4,209-j*5,255,60+j*6);
+	Menu_RoundRect(0,0,960,540,8,28,29,31,255);
+	Menu_RoundRectEx(0,0,92,540,8,true,false,false,true,46,47,50,255);
+	for(int i=0;i<6;i++){
+		float y=50+i*87;
+		if(menu.click && Menu_Inside(0,y-41,92,82)){ menu.tab=i; menu.click=false; search=0;query[0]=0; }
+		if(menu.tab==i) Menu_Circle(46,y,30,MC_ACCENT,255);
+		int c=menu.tab==i?24:228;
+		if(!i) Menu_IconTarget(46,y,11,c,c,c,255);
+		if(i==1||i==3) Menu_IconEye(46,y,14,9,i==1,c,c,c,255);
+		if(i==2) Menu_IconMovement(46,y,13,c,c,c,255);
+		if(i==4) for(int j=-1;j<=1;j++) Menu_Circle(46+j*10,y,2.7f,c,c,c,255);
+		if(i==5) Menu_IconSliders(46,y,12,c,c,c,255);
 	}
-	Menu_Fill( 20,460,152,1,MC_BORDER_DIV,255 );
-	Menu_Circle( 29,492,8,MC_ACCENT,34 );
-	Menu_Circle( 29,492,4,MC_ACCENT,255 );
-	Menu_TextEx( 46,492,"Xash3D FWGS",true,14,0,MC_TEXT_SEC,255 );
-	Menu_TextEx( 218,42,titles[menu.tab],true,25,0,MC_TEXT_PRI,255 );
-	Menu_RoundRect( 891,21,40,40,12,MC_BG_CARD,255 );
-	Menu_LineCap( 905,35,917,47,2,MC_TEXT_SEC,255 );
-	Menu_LineCap( 917,35,905,47,2,MC_TEXT_SEC,255 );
-	menu_popup.active = false;
-	if( menu.tab == 0 )
-	{
-		Menu_Panel( 216,82,352,350,"Aimbot",0 );
-		Menu_Panel( 584,82,352,350,"Silent aim",1 );
-		Menu_SwitchRow( a,161,312,"Enable aimbot",&z0h1xx3d_aimbot );
-		Menu_SwitchRow( b,161,312,"Enable silent aim",&z0h1xx3d_silent_aim );
-		Menu_SwitchRow( a,208,312,"Aim without firing",&z0h1xx3d_aim_always );
-		Menu_SwitchRow( b,208,312,"Rage mode",&z0h1xx3d_silent_rage );
-		Menu_SwitchRow( a,255,312,"Visible only",&z0h1xx3d_aim_visible );
-		Menu_SwitchRow( b,255,312,"Visible only",&z0h1xx3d_silent_visible );
-		Menu_ComboCol( a+144,302,168,"Target",&z0h1xx3d_aim_target,targets,3,0 );
-		Menu_ComboCol( b+144,302,168,"Target",&z0h1xx3d_silent_target,targets,3,2 );
-		Menu_ComboCol( a+144,349,168,"Aim point",&z0h1xx3d_aim_bone,bones,5,3 );
-		Menu_ComboCol( b+144,349,168,"Aim point",&z0h1xx3d_silent_bone,bones,5,4 );
-		Menu_Range( a,399,142,"FOV",&z0h1xx3d_aim_fov,1,90," deg",0 );
-		Menu_Range( a+166,399,146,"Smooth",&z0h1xx3d_aim_smooth,1,20,"",1 );
-		Menu_Range( b,399,312,"Field of view",&z0h1xx3d_silent_fov,1,90," deg",10 );
-		Menu_RoundRect( 216,448,720,72,15,MC_BG_CARD,255 );
-		Menu_SwitchRow( a,484,182,"FOV circles",&z0h1xx3d_fov_circle );
-		Menu_SwitchRow( 456,484,175,"Prediction",&z0h1xx3d_aim_prediction );
-		Menu_Range( 673,484,243,"Prediction lead",&z0h1xx3d_aim_lead_ms,0,250," ms",2 );
+	if(menu.tab==3) Menu_IconEye(135,51,14,9,false,MC_TEXT_PRI,255);
+	else if(menu.tab<2) Menu_IconTarget(135,51,11,MC_TEXT_PRI,255);
+	else Menu_IconSliders(135,51,11,MC_TEXT_PRI,255);
+	Menu_TextEx(176,51,titles[menu.tab],true,29,0,MC_TEXT_PRI,255);
+	Menu_RoundRect(476,21,292,60,30,47,48,52,255);
+	Menu_CircleBorder(511,48,9,2,MC_TEXT_SEC,255);
+	Menu_LineCap(504,55,498,61,2,MC_TEXT_SEC,255);
+	Menu_TextEx(540,51,search?(query[0]?query:"Find a tab"):"Search",false,19,0,MC_TEXT_SEC,255);
+	Menu_Circle(813,51,30,47,48,52,255);
+	Menu_RoundBorder(802,40,22,22,5,2,MC_TEXT_SEC,255);
+	Menu_CircleBorder(813,55,3,1.6f,MC_TEXT_SEC,255);
+	Menu_Fill(808,44,9,2,MC_TEXT_SEC,255);
+	Menu_Fill(862,40,1,22,57,58,62,255);
+	Menu_LineCap(902,44,916,58,2,MC_TEXT_SEC,255);
+	Menu_LineCap(902,58,916,44,2,MC_TEXT_SEC,255);
+	if(menu.click && Menu_Inside(476,21,292,60)){search=!search;query[0]=0;menu.click=false;}
+	if(menu.click && Menu_Inside(781,20,64,62)){
+		Cbuf_AddText("host_writeconfig\n");saving=Sys_DoubleTime()+1.6;menu.click=false;
 	}
-	else if( menu.tab == 1 )
-	{
-		Menu_Panel( 216,82,352,306,"ESP",2 );
-		Menu_Panel( 584,82,352,306,"Display options",4 );
-		Menu_SwitchRow( a,166,312,"Enable ESP",&z0h1xx3d_esp );
-		Menu_SwitchRow( a,224,312,"Player names",&z0h1xx3d_esp_names );
-		Menu_SwitchRow( a,282,312,"Distance labels",&z0h1xx3d_esp_distance );
-		Menu_SwitchRow( a,340,312,"Tracer lines",&z0h1xx3d_esp_lines );
-		Menu_SwitchRow( b,166,312,"Chams",&z0h1xx3d_chams );
-		Menu_SwitchRow( b,224,312,"Show teammates",&z0h1xx3d_esp_teammates );
-		Menu_SwitchRow( b,282,312,"Weapon / C4 / VIP",&z0h1xx3d_esp_tags );
-		Menu_Range( b,340,312,"Max distance",&z0h1xx3d_esp_max_distance,0,500," m",20 );
-		Menu_SwitchRow( a,419,312,"Skeleton",&z0h1xx3d_skeleton );
-		Menu_TextEx( 217,472,"Set max distance to 0 for unlimited range.",false,14,0,MC_TEXT_MUTED,255 );
+	if(Sys_DoubleTime()<saving) Menu_TextEx(813,94,"Save requested",false,13,1,MC_ACCENT,255);
+	menu_popup.active=false;
+	if(search){
+		const char *keys="abcdefghijklmnopqrstuvwxyz";
+		int n=(int)strlen(query);
+		for(int i=0;i<27;i++){
+			float x=153+92*(i%9),y=317+78*(i/9);
+			Menu_RoundRect(x-40,y-31,80,62,12,47,48,52,255);
+			Menu_TextEx(x,y,i==26?"Del":va("%c",keys[i]),true,20,1,MC_TEXT_PRI,255);
+			if(menu.click && Menu_Inside(x-40,y-31,80,62)){
+				if(i==26){ if(n) query[n-1]=0; }
+				else if(n<12){query[n]=keys[i];query[n+1]=0;}
+				menu.click=false;
+			}
+		}
+		int j=0;
+		for(int i=0;i<6;i++) if(strstr(tags[i],query)){
+			float x=122+270*(j%3),y=110+80*(j/3);j++;
+			Menu_RoundRect(x,y,250,66,14,47,48,52,255);
+			Menu_TextEx(x+125,y+33,titles[i],true,18,1,MC_TEXT_PRI,255);
+			if(menu.click && Menu_Inside(x,y,250,66)){menu.tab=i;search=0;menu.click=false;}
+		}
+		if(!j) Menu_TextEx(132,151,"No matching tab",false,18,0,MC_TEXT_SEC,255);
+		return;
 	}
-	else if( menu.tab == 2 )
-	{
-		Menu_Panel( 216,82,720,143,"Jump controls",3 );
-		Menu_SwitchRow( a,165,680,"Bunny hop",&z0h1xx3d_bhop );
-		Menu_TextEx( a,197,"Hold jump to repeat on landing.",false,14,0,MC_TEXT_MUTED,255 );
+	static const int rows[]={7,6,2,7,7,4};
+	for(int i=1;i<rows[menu.tab];i++) Menu_Fill(176,106+60*i,752,1,49,50,54,255);
+#define ROW(i,label,key) Menu_Row(136+60*(i),label,&z0h1xx3d_##key)
+#define BAR(i,label,key,l,h,u) Menu_Bar(136+60*(i),label,&z0h1xx3d_##key,l,h,u,i)
+#define PICK(i,label,key,list,n) Menu_ComboCol(672,136+60*(i),248,label,&z0h1xx3d_##key,list,n,i)
+	switch(menu.tab){
+	case 0:
+		ROW(0,"Enable aimbot",aimbot); ROW(1,"Aim without firing",aim_always); ROW(2,"Visible only",aim_visible);
+		PICK(3,"Target",aim_target,targets,3); PICK(4,"Aim point",aim_bone,bones,5);
+		BAR(5,"Field of view",aim_fov,1,90," deg"); BAR(6,"Smoothness",aim_smooth,1,20,""); break;
+	case 1:
+		ROW(0,"Enable silent aim",silent_aim); ROW(1,"Rage mode",silent_rage); ROW(2,"Visible only",silent_visible);
+		PICK(3,"Target",silent_target,targets,3); PICK(4,"Aim point",silent_bone,bones,5);
+		BAR(5,"Field of view",silent_fov,1,90," deg"); break;
+	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson);break;
+	case 3:
+		ROW(0,"Bounding box / ESP",esp); ROW(1,"Snap lines",esp_lines);
+		BAR(2,"Max. distance",esp_max_distance,0,500," m"); ROW(3,"Nickname",esp_names);
+		ROW(4,"Distance labels",esp_distance); ROW(5,"Show teammates",esp_teammates); ROW(6,"Skeleton",skeleton);
+		Menu_Circle(781,496,6,MC_ACCENT,255);
+		Menu_TextEx(921,496,"Head dot",false,18,2,MC_TEXT_SEC,255);break;
+	case 4:
+		ROW(0,"No recoil",norecoil); ROW(1,"No spread",nospread); ROW(2,"Triggerbot",triggerbot);
+		PICK(3,"Trigger bone",trigger_bone,bones,5); BAR(4,"Repeat interval",trigger_ms,40,500," ms");
+		ROW(5,"No flash",noflash); ROW(6,"No smoke",nosmoke);break;
+	case 5:
+		ROW(0,"Prediction",aim_prediction); BAR(1,"Prediction lead",aim_lead_ms,0,250," ms");
+		ROW(2,"FOV circles",fov_circle); ROW(3,"Weapon / C4 / VIP",esp_tags);
+		Menu_TextEx(176,400,"Steam ID",false,20,0,MC_TEXT_PRI,255);
+		Menu_ActionButton(525,375,180,50,"Random",true,Cheat_RandomSteamId);
+		Menu_ActionButton(725,375,180,50,"Clear",false,Cheat_ClearSteamId); break;
 	}
-	else
-	{
-		const char *sid = z0h1xx3d_steam_id.string;
-		Menu_Panel( 216,82,352,278,"Weapon controls",0 );
-		Menu_Panel( 584,82,352,278,"Effects and input",4 );
-		Menu_SwitchRow( a,163,312,"No recoil",&z0h1xx3d_norecoil );
-		Menu_SwitchRow( a,213,312,"No spread",&z0h1xx3d_nospread );
-		Menu_ComboCol( a+144,263,168,"Trigger bone",&z0h1xx3d_trigger_bone,bones,5,7 );
-		Menu_Range( a,320,312,"Repeat interval",&z0h1xx3d_trigger_ms,40,500," ms",21 );
-		Menu_SwitchRow( b,163,312,"No flash",&z0h1xx3d_noflash );
-		Menu_SwitchRow( b,213,312,"No smoke",&z0h1xx3d_nosmoke );
-		Menu_SwitchRow( b,263,312,"Triggerbot",&z0h1xx3d_triggerbot );
-		Menu_SwitchRow( b,316,312,"Third person",&z0h1xx3d_thirdperson );
-		Menu_Panel( 216,376,720,144,"Steam ID",4 );
-		Menu_TextEx( a,474,sid && *sid ? va( "%.16s...",sid ) : "Default game ID",false,15,0,MC_TEXT_SEC,255 );
-		Menu_ActionButton( b,450,148,46,"Random",true,Cheat_RandomSteamId );
-		Menu_ActionButton( b+164,450,148,46,"Clear",false,Cheat_ClearSteamId );
-	}
+#undef ROW
+#undef BAR
+#undef PICK
 	// Render any open dropdown popup on top of cards
 	Menu_DrawOpenPopup();
 
@@ -2696,6 +2623,11 @@ static void Cheat_DrawWorld( void )
 
 		if( z0h1xx3d_skeleton.value )
 		{
+			vec3_t skull; int hx,hy;
+			if(CL_GetStudioBonePosition(i,0,skull) && Cheat_Screen(skull,&hx,&hy)){
+				Menu_Circle(SX(hx),SY(hy),5*ui_s,15,15,15,215);
+				Menu_Circle(SX(hx),SY(hy),3.6f*ui_s,MC_ACCENT,255);
+			}
 			static const int parent[17] = {-1,0,1,2,3,1,5,6,1,8,9,4,11,12,4,14,15};
 			for( int j=1;j<17;j++ )
 			{
@@ -2927,12 +2859,4 @@ void Cheat_Aim( usercmd_t *cmd )
 	}
 
 	Cheat_ApplyAim( cmd );
-	// Run after both aim paths, including silent aim's early return.
-	if( live && (cmd->buttons & IN_ATTACK) && z0h1xx3d_norecoil.value )
-	{
-		float scale = 1.0f;
-		float pitch = cmd->viewangles[PITCH] - scale * cl.punchangle[PITCH];
-		cmd->viewangles[PITCH] = bound( -89.0f, pitch, 89.0f );
-		cmd->viewangles[YAW] = Cheat_Wrap( cmd->viewangles[YAW] - scale * cl.punchangle[YAW] );
-	}
 }

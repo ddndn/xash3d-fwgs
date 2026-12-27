@@ -1434,12 +1434,6 @@ static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *
 	float	*lv = (float *)g_studio.lightvalues[ptricmds[1]];
 
 	color[3] = tr.blend * 255;
-	if( RI.currententity && RI.currententity->player && g_studio.ambientlight == 192 &&
-		g_studio.shadelight == 32 && (g_studio.lightcolor[0] == 0.12f || g_studio.lightcolor[2] == 0.12f) )
-	{
-		for( int j=0;j<3;j++ ) color[j] = (byte)(255*g_studio.lightcolor[j]);
-		return;
-	}
 	R_LightLambert( g_studio.lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], lv, color );
 }
 
