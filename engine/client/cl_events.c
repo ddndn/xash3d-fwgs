@@ -228,6 +228,8 @@ static qboolean CL_FireEvent( event_info_t *ei, int slot )
 			if( ev->func )
 			{
 				CL_DescribeEvent( ei, slot );
+				if( name && !Q_stricmp(name,"events/createsmoke.sc") &&
+					Cvar_VariableValue("z0h1xx3d_nosmoke") ) return true;
 				ev->func( &ei->args );
 				return true;
 			}

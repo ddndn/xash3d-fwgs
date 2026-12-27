@@ -943,6 +943,8 @@ qboolean CL_AddVisibleEntity( cl_entity_t *ent, int entityType )
 
 	if( !ent || !ent->model )
 		return false;
+	if( ent->model->type == mod_sprite && !Q_stricmp(ent->model->name,"sprites/gas_puff_01.spr") &&
+		Cvar_VariableValue("z0h1xx3d_nosmoke") ) return false;
 
 	// don't add the player in firstperson mode
 	if( RP_LOCALCLIENT( ent ))
@@ -1020,105 +1022,6 @@ qboolean CL_IsPlayerSlotActive( int index )
 }
 
 /*
- * Aggregate local diagnostics. Do not retain per-player histories or positions.
- * Scene submission is not proof that a model was actually drawn on screen.
- */
-typedef struct
-{
-	int received;
-	int filtered;
-	int submitted;
-} cl_snapshot_sample_t;
-
-typedef struct
-{
-	qboolean active;
-	double start;
-	int valid_frames, invalid_frames;
-	int observed_updates, last_parsecount;
-	qboolean have_parsecount;
-	int states_min, states_max;
-	int submitted_min, submitted_max;
-	int filtered_max, rejected_max;
-} cl_snapshot_debug_window_t;
-
-static cl_snapshot_debug_window_t cl_snapshot_window;
-
-static void CL_SnapshotDebugReset( void )
-{
-	if( cl_snapshot_window.active )
-		memset( &cl_snapshot_window, 0, sizeof( cl_snapshot_window ));
-}
-
-static void CL_SnapshotDebugRecord( const cl_snapshot_sample_t *sample )
-{
-	cl_snapshot_debug_window_t *w = &cl_snapshot_window;
-	double now = host.realtime;
-
-	if( !cl_snapshot_debug.value || cls.state != ca_active || cl.paused )
-	{
-		CL_SnapshotDebugReset();
-		return;
-	}
-
-	if( !w->active || now < w->start ||
-		( sample && w->have_parsecount && cl.parsecount < w->last_parsecount ))
-	{
-		memset( w, 0, sizeof( *w ));
-		w->active = true;
-		w->start = now;
-	}
-
-	if( sample )
-	{
-		int rejected = sample->received - sample->filtered - sample->submitted;
-		if( !w->valid_frames )
-		{
-			w->states_min = w->states_max = sample->received;
-			w->submitted_min = w->submitted_max = sample->submitted;
-		}
-		else
-		{
-			w->states_min = Q_min( w->states_min, sample->received );
-			w->states_max = Q_max( w->states_max, sample->received );
-			w->submitted_min = Q_min( w->submitted_min, sample->submitted );
-			w->submitted_max = Q_max( w->submitted_max, sample->submitted );
-		}
-		w->filtered_max = Q_max( w->filtered_max, sample->filtered );
-		w->rejected_max = Q_max( w->rejected_max, rejected );
-		w->valid_frames++;
-
-		if( !w->have_parsecount || cl.parsecount != w->last_parsecount )
-		{
-			w->observed_updates++;
-			w->last_parsecount = cl.parsecount;
-			w->have_parsecount = true;
-		}
-	}
-	else
-		w->invalid_frames++;
-
-	if( now - w->start < 1.0 )
-		return;
-
-	Con_Printf( "[cl-snapshot] frames=%d invalid=%d observed=%d states=%d-%d submitted=%d-%d filtered_max=%d rejected_max=%d loss=%.1f%%\n",
-		w->valid_frames, w->invalid_frames, w->observed_updates,
-		w->states_min, w->states_max, w->submitted_min, w->submitted_max,
-		w->filtered_max, w->rejected_max, cls.packet_loss );
-
-	// Keep the last observed sequence across reporting windows.
-	{
-		int last_parsecount = w->last_parsecount;
-		qboolean have_parsecount = w->have_parsecount;
-		memset( w, 0, sizeof( *w ));
-		w->active = true;
-		w->start = now;
-		w->last_parsecount = last_parsecount;
-		w->have_parsecount = have_parsecount;
-	}
-}
-
-/*
 =============
 CL_LinkPlayers
 
@@ -1126,7 +1029,7 @@ Create visible entities in the correct position
 for all current players
 =============
 */
-static void CL_LinkPlayers( frame_t *frame, cl_snapshot_sample_t *sample )
+static void CL_LinkPlayers( frame_t *frame )
 {
 	cl_entity_t	*ent = CL_GetLocalPlayer();
 	entity_state_t	*state;
@@ -1148,16 +1051,8 @@ static void CL_LinkPlayers( frame_t *frame, cl_snapshot_sample_t *sample )
 		// Player-state slot is active even if rendering later suppresses it.
 		cl_linked_player_slots[i + 1] = true;
 
-		qboolean measure = sample && i != cl.playernum && i < cl.maxclients;
-		if( measure )
-			sample->received++;
-
 		if( !state->modelindex || FBitSet( state->effects, EF_NODRAW ))
-		{
-			if( measure )
-				sample->filtered++;
 			continue;
-		}
 
 		ent = &clgame.entities[i + 1];
 
@@ -1208,8 +1103,7 @@ static void CL_LinkPlayers( frame_t *frame, cl_snapshot_sample_t *sample )
 		VectorCopy( ent->origin, ent->attachment[2] );
 		VectorCopy( ent->origin, ent->attachment[3] );
 
-		if( CL_AddVisibleEntity( ent, ET_PLAYER ) && measure )
-			sample->submitted++;
+		CL_AddVisibleEntity( ent, ET_PLAYER );
 	}
 
 	// apply local player effects if entity is not added
@@ -1419,28 +1313,15 @@ process frame interpolation etc
 */
 void CL_EmitEntities( void )
 {
-	cl_snapshot_sample_t sample = { 0 };
-	cl_snapshot_sample_t *diag = cl_snapshot_debug.value ? &sample : NULL;
-
-	if( cl.paused )
-	{
-		CL_SnapshotDebugReset();
-		return; // don't waste time
-	}
+	if( cl.paused ) return; // don't waste time
 
 	// not in server yet, no entities to redraw
 	if( cls.state != ca_active || !cl.validsequence )
-	{
-		CL_SnapshotDebugRecord( NULL );
 		return;
-	}
 
 	// make sure we have at least one valid update
 	if( !cl.frames[cl.parsecountmod].valid )
-	{
-		CL_SnapshotDebugRecord( NULL );
 		return;
-	}
 
 	// animate lightestyles
 	ref.dllFuncs.CL_RunLightStyles( CL_GetLightStyle( 0 ));
@@ -1457,8 +1338,7 @@ void CL_EmitEntities( void )
 	ref.dllFuncs.R_ClearScene ();
 
 	// link all the visible clients first
-	CL_LinkPlayers( &cl.frames[cl.parsecountmod], diag );
-	CL_SnapshotDebugRecord( diag );
+	CL_LinkPlayers ( &cl.frames[cl.parsecountmod] );
 
 	// link all the entities that actually have update
 	CL_LinkPacketEntities ( &cl.frames[cl.parsecountmod] );

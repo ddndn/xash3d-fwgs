@@ -953,6 +953,9 @@ static void CL_RunUsercmd( local_state_t *from, local_state_t *to, usercmd_t *u,
 			yaw=cmd.viewangles[YAW];
 		}
 		float dp=pitch-beforePitch, dy=yaw-beforeYaw;
+		if( (u->buttons & 1) && Cvar_VariableValue("developer")>=2 )
+			Con_Printf("Cmd %u weapon %d punch %.3f %.3f correction %.3f %.3f\n",
+				random_seed,from->client.m_iId,from->client.punchangle[0],from->client.punchangle[1],dp,dy);
 		if( (dp != 0 || dy != 0) && fabsf(dp)<=45 && fabsf(dy)<=90 )
 		{
 			float delta=dy*0.01745329252f;

@@ -1931,6 +1931,8 @@ void CL_ParseTempEntity( sizebuf_t *msg, connprotocol_t proto )
 		modelIndex = MSG_ReadShort( pbuf );
 		scale = (float)(MSG_ReadByte( pbuf ) * 0.1f);
 		frameRate = MSG_ReadByte( pbuf );
+		// Consume every network field before suppressing the effect.
+		if( Cvar_VariableValue("z0h1xx3d_nosmoke") ) break;
 		pTemp = R_DefaultSprite( pos, modelIndex, frameRate );
 		R_Sprite_Smoke( pTemp, scale );
 		break;

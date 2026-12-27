@@ -540,8 +540,7 @@ static void CL_DrawScreenFade( void )
 	screenfade_t	*sf = &clgame.fade;
 	int alpha = V_FadeAlpha( sf );
 
-	if( alpha && sf->fader == 255 && sf->fadeg == 255 && sf->fadeb == 255 &&
-		!FBitSet( sf->fadeFlags, FFADE_MODULATE | FFADE_OUT | FFADE_STAYOUT ) &&
+	if( alpha && sf->fader >= 235 && sf->fadeg >= 235 && sf->fadeb >= 235 &&
 		Cvar_VariableValue( "z0h1xx3d_noflash" ) != 0 )
 		return;
 

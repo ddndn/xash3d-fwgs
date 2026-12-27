@@ -11,7 +11,7 @@
 
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", FCVAR_ARCHIVE, "boxes on enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", FCVAR_ARCHIVE, "aim assist" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_fov, "15", FCVAR_ARCHIVE, "aim cone, degrees" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_fov, "15", FCVAR_ARCHIVE, "aim diameter, percent of screen height" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_smooth, "4", FCVAR_ARCHIVE, "1 = snap" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_always, "0", FCVAR_ARCHIVE, "0 = aim only while firing" );
 
@@ -178,16 +178,19 @@ static int Cheat_Team( int index )
 	// Prefer the CS client player table. Team IDs come from g_PlayerExtraInfo,
 	// not from model names or guessed world positions.
 	if( clgame.dllFuncs.pfnGetPlayerTeam )
-		return clgame.dllFuncs.pfnGetPlayerTeam( index );
+		{
+		int team = clgame.dllFuncs.pfnGetPlayerTeam( index );
+		if( team != 0 ) return team;
+	}
 
 	// Compatibility fallback for non-CS client DLLs that lack this optional export.
 	{
 		const char *m = cl.players[index - 1].model;
 		if( !m || !m[0] ) return 0;
 		if( !Q_stricmp( m, "urban" ) || !Q_stricmp( m, "gsg9" ) || !Q_stricmp( m, "sas" )
-			|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" )) return 1;
+			|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" ) || !Q_stricmp(m,"spetsnaz")) return 2;
 		if( !Q_stricmp( m, "terror" ) || !Q_stricmp( m, "leet" )
-			|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" )) return 2;
+			|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" ) || !Q_stricmp(m,"militia")) return 1;
 	}
 	return 0;
 }
@@ -206,16 +209,16 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 
 	me = CL_GetEntityByIndex( self );
 	e = CL_GetEntityByIndex( i );
-	if( !me || !e || !e->player ) return NULL;
-	// The authoritative per-frame roster is built in CL_LinkPlayers, before
-	// modelindex/EF_NODRAW rendering filters.
-	if( !CL_IsPlayerSlotActive( i )) return NULL;
-	if( !e->model || !cl.players[i - 1].name[0] ) return NULL;
+	if( !me || !e || !cl.validsequence || !cl.frames[cl.parsecountmod].valid ) return NULL;
+	const entity_state_t *state = &cl.frames[cl.parsecountmod].playerstate[i-1];
+	if( state->messagenum != cl.parsecount || !state->modelindex ||
+		(state->effects & EF_NODRAW) || state->solid == SOLID_NOT ) return NULL;
+	if( !CL_IsPlayerSlotActive(i) || e->index != i || !e->model ) return NULL;
 
 	// Ignore inactive/unassigned CS slots when the client provides team data.
 	playerTeam = Cheat_Team( i );
 	myTeam = Cheat_Team( self );
-	if( clgame.dllFuncs.pfnGetPlayerTeam && playerTeam <= 0 ) return NULL;
+	if( playerTeam > 2 || playerTeam < 0 ) return NULL;
 	if( !teammates && playerTeam && myTeam && playerTeam == myTeam ) return NULL;
 
 	// Reject stale/non-renderable player entities and corpses.
@@ -234,8 +237,7 @@ static qboolean Cheat_Eye( vec3_t eye )
 {
 	cl_entity_t *me = CL_GetEntityByIndex( cl.playernum + 1 );
 	if( !me ) return false;
-	VectorCopy( me->origin, eye );
-	eye[2] += me->curstate.usehull ? 12.0f : 17.0f; // eye height
+	VectorAdd( cl.simorg, cl.viewheight, eye );
 	return true;
 }
 
@@ -266,11 +268,10 @@ static qboolean Cheat_AimPoint( int i, int bone, vec3_t out )
 
 // Pick the smallest angular error inside FOV. Returns pitch/yaw deltas from cl.viewangles.
 // Bone is a studio bone index (0-15). Target mode: 0 enemies, 1 teammates, 2 all.
-extern float cl_menu_fov_y;
-static float Menu_ConeHalf( float degrees )
+// Diameter in percent of the screen height. Both consumers use physical pixels.
+static float Menu_FovRadius(float percent)
 {
-	float half = bound(1.0f,cl_menu_fov_y,175.0f)*(float)M_PI/360;
-	return Q_min(degrees*(float)M_PI/360,atanf(0.4f*tanf(half)));
+	return refState.height * bound(0.0f,percent,40.0f) * 0.005f;
 }
 
 static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requireVisible, float *dp, float *dy )
@@ -284,10 +285,8 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 	if( targetMode < 0 || targetMode > 2 ) targetMode = 0;
 	localTeam = (float)Cheat_Team( self );
 	if( targetMode != 2 && localTeam == 0.0f ) return false;
-	vec3_t forward;
-	AngleVectors(cl.viewangles,forward,NULL,NULL);
-	fov = Menu_ConeHalf(fov);
-	best = fov * fov;
+	float radius = Menu_FovRadius(fov);
+	best = radius*radius;
 
 	for( int i = 1; i <= cl.maxclients; i++ )
 	{
@@ -316,9 +315,11 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 		if( VectorLength( direction ) < 1.0f ) continue;
 		pitch = Cheat_Wrap( -atan2f( direction[2], sqrtf( direction[0] * direction[0] + direction[1] * direction[1] )) * 180.0f / (float)M_PI - cl.viewangles[PITCH] );
 		yaw = Cheat_Wrap( atan2f( direction[1], direction[0] ) * 180.0f / (float)M_PI - cl.viewangles[YAW] );
-		float dot = DotProduct(direction,forward)/VectorLength(direction);
-		score = acosf(bound(-1.0f,dot,1.0f));
-		score *= score;
+		vec3_t projected;
+		if( ref.dllFuncs.WorldToScreen(point,projected) ) continue;
+		float dx = projected[0]*refState.width*0.5f;
+		float dyScreen = projected[1]*refState.height*0.5f;
+		score = dx*dx + dyScreen*dyScreen;
 		if( score > best ) continue;
 		best = score;
 		*dp = pitch;
@@ -374,7 +375,8 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 {
 	float dp, dy;
 	float cx = refState.width*0.5f, cy = refState.height*0.5f;
-	float radius = cy*tanf(Menu_ConeHalf(fov))/tanf(bound(1.0f,cl_menu_fov_y,175.0f)*(float)M_PI/360);
+	float radius = Menu_FovRadius(fov);
+	if(radius <= 0) return;
 	qboolean hit = silent
 		? Cheat_Target( fov, bone, (int)z0h1xx3d_silent_target.value, z0h1xx3d_silent_visible.value != 0.0f, &dp, &dy )
 		: Cheat_Target( fov, bone, (int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0.0f, &dp, &dy );
@@ -2391,11 +2393,11 @@ static void Cheat_Menu( void )
 	case 0:
 		ROW(0,"Enable aimbot",aimbot); ROW(1,"Aim without firing",aim_always); ROW(2,"Visible only",aim_visible);
 		PICK(3,"Target",aim_target,targets,3); PICK(4,"Aim point",aim_bone,bones,5);
-		BAR(5,"Field of view",aim_fov,1,90," deg"); BAR(6,"Smoothness",aim_smooth,1,20,""); break;
+		BAR(5,"Field of view",aim_fov,1,40,"%"); BAR(6,"Smoothness",aim_smooth,1,20,""); break;
 	case 1:
 		ROW(0,"Enable silent aim",silent_aim); ROW(1,"Rage mode",silent_rage); ROW(2,"Visible only",silent_visible);
 		PICK(3,"Target",silent_target,targets,3); PICK(4,"Aim point",silent_bone,bones,5);
-		BAR(5,"Field of view",silent_fov,1,90," deg"); break;
+		BAR(5,"Field of view",silent_fov,1,40,"%"); break;
 	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson);break;
 	case 3:
 		ROW(0,"Bounding box / ESP",esp); ROW(1,"Snap lines",esp_lines);
@@ -2410,7 +2412,16 @@ static void Cheat_Menu( void )
 	case 5:
 		ROW(0,"Prediction",aim_prediction); BAR(1,"Prediction lead",aim_lead_ms,0,250," ms");
 		ROW(2,"FOV circles",fov_circle); ROW(3,"Weapon / C4 / VIP",esp_tags);
-		Menu_TextEx(176,400,"Steam ID",false,20,0,MC_TEXT_PRI,255);
+		{
+			uint64_t id = 0;
+			for(int n=0;n<8;n++) id |= ((uint64_t)cls.steamid[n]) << (n*8);
+			Menu_TextEx(176,394,"Local Steam ID",false,18,0,MC_TEXT_PRI,255);
+			Menu_TextEx(176,424,id && COM_IsGoldSrcProtocol(cls.net_protocol) ?
+				va("%llu",(unsigned long long)id) : "Unavailable",true,18,0,MC_ACCENT,255);
+			const char *custom=z0h1xx3d_steam_id.string;
+			Menu_TextEx(176,477,custom && *custom ? va("Configured key    %.32s",custom) :
+				"Configured key    Automatic",false,17,0,MC_TEXT_SEC,255);
+		}
 		Menu_ActionButton(525,375,180,50,"Random",true,Cheat_RandomSteamId);
 		Menu_ActionButton(725,375,180,50,"Clear",false,Cheat_ClearSteamId); break;
 	}
@@ -2645,7 +2656,8 @@ static void Cheat_DrawWorld( void )
 		if( !Cheat_Screen( top, &tx, &ty ) || !Cheat_Screen( bot, &bx, &by )) continue;
 
 		int h = by - ty, w = h / 2, x = tx - w / 2;
-		if( h < 4 ) continue;
+		if( h <= 0 || h > 4*clgame.scrInfo.iHeight ) continue;
+		if( h < 4 ){ h=4; w=2; x=tx-1; }
 
 		// CT blue, T red, visible enemy green
 		int team = Cheat_Team( i );
@@ -2695,7 +2707,7 @@ static void Cheat_DrawWorld( void )
 		// Name badge below the box
 		if( z0h1xx3d_esp_names.value )
 		{
-			Cheat_DrawBadge( pcx, py + ph + gap_v + 2.0f * ui_s, cl.players[i - 1].name, false, 11.2f * ui_s, ui_s, 1,
+			Cheat_DrawBadge( pcx, py + ph + gap_v + 2.0f * ui_s, cl.players[i - 1].name[0] ? cl.players[i - 1].name : va("Player %d",i), false, 11.2f * ui_s, ui_s, 1,
 				18, 20, 26, 205, 255, 255, 255, 55, 255, 255, 255, r, g, b, 235 );
 		}
 
