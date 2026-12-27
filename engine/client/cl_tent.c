@@ -1220,7 +1220,11 @@ apply params for smoke sprite
 void GAME_EXPORT R_Sprite_Smoke( TEMPENTITY *pTemp, float scale )
 {
 	if( !pTemp ) return;
-
+	if( Cvar_VariableValue("z0h1xx3d_nosmoke") ) {
+		pTemp->die = cl.time - 1;
+		pTemp->entity.curstate.effects |= EF_NODRAW;
+		return;
+	}
 	int iColor = COM_RandomLong( 20, 35 );
 	pTemp->entity.curstate.rendermode = kRenderTransAlpha;
 	pTemp->entity.curstate.renderfx = kRenderFxNone;
@@ -1932,7 +1936,10 @@ void CL_ParseTempEntity( sizebuf_t *msg, connprotocol_t proto )
 		scale = (float)(MSG_ReadByte( pbuf ) * 0.1f);
 		frameRate = MSG_ReadByte( pbuf );
 		// Consume every network field before suppressing the effect.
-		if( Cvar_VariableValue("z0h1xx3d_nosmoke") ) break;
+		if( Cvar_VariableValue("z0h1xx3d_nosmoke") ) {
+			if( Cvar_VariableValue("z0h1xx3d_esp_debug") ) Con_Printf("FX TE_SMOKE filtered\n");
+			break;
+		}
 		pTemp = R_DefaultSprite( pos, modelIndex, frameRate );
 		R_Sprite_Smoke( pTemp, scale );
 		break;

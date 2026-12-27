@@ -538,12 +538,11 @@ can be modulated
 static void CL_DrawScreenFade( void )
 {
 	screenfade_t	*sf = &clgame.fade;
-	int alpha = V_FadeAlpha( sf );
-
-	if( alpha && sf->fader >= 180 && sf->fadeg >= 180 && sf->fadeb >= 180 &&
-		Cvar_VariableValue( "z0h1xx3d_noflash" ) != 0 )
+	if( Cvar_VariableValue("z0h1xx3d_noflash") ) {
+		memset(sf, 0, sizeof(*sf));
 		return;
-
+	}
+	int alpha = V_FadeAlpha( sf );
 	if( !alpha )
 		return;
 
@@ -4019,6 +4018,7 @@ static void CL_CheckLoadedSDL2( const char *name )
 }
 #endif // XASH_SDL == 3
 
+static void (GAME_EXPORT *csDrawHUDBoxes)(const float *);
 static int (GAME_EXPORT *csVisualTeam)(int);
 static int (GAME_EXPORT *csIsDead)(int);
 qboolean CL_LoadProgs( const char *name )
@@ -4140,6 +4140,7 @@ qboolean CL_LoadProgs( const char *name )
 			Con_Reportf( S_WARN "%s: failed to get address of %s proc\n", __func__, cdll_new_exports[i].name );
 	}
 
+	csDrawHUDBoxes = (void (GAME_EXPORT *)(const float *))COM_GetProcAddress(clgame.hInstance,"HUD_DrawLegacyESP");
 	csVisualTeam = (int (GAME_EXPORT *)(int))COM_GetProcAddress( clgame.hInstance, "HUD_VisualTeamV1" );
 	csIsDead = (int (GAME_EXPORT *)(int))COM_GetProcAddress( clgame.hInstance, "HUD_IsPlayerDead" );
 	if( !clgame.dllFuncs.pfnInitialize( &gEngfuncs, CLDLL_INTERFACE_VERSION ))

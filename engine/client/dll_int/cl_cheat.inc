@@ -2638,6 +2638,7 @@ static void Cheat_DrawWorld( void )
 	}
 	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
 	int counts[10] = {0};
+	if( csDrawHUDBoxes ) csDrawHUDBoxes(eye);
 
 	old_ox = menu.ox;
 	old_oy = menu.oy;
@@ -2692,6 +2693,7 @@ static void Cheat_DrawWorld( void )
 
 		// CT blue, T red, visible enemy green
 		counts[8]--; counts[9]++;
+		if( csDrawHUDBoxes ) continue;
 		int r = 255, g = 212, b = 64;
 		if( team == 2 ) { r = 64; g = 156; b = 255; }
 		if( team == 1 ) { r = 255; g = 76; b = 76; }
@@ -2773,7 +2775,7 @@ static void Cheat_DrawWorld( void )
 		if( cl.time >= next || cl.time + 1.1 < next ) {
 			next = cl.time + 1.0;
 			Con_Printf("ESP %s linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d friendly=%d range=%d projection=%d boxes=%d\n",
-				csVisualTeam ? "HUD" : "fallback", counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9]);
+				csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9]);
 		}
 	}
 	menu.ox = old_ox;
