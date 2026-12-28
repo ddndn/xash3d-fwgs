@@ -1,4 +1,4 @@
-// Visual history of rendered poses. Times are local game seconds.
+// History uses the same render clock as CL_ComputePlayerOrigin.
 // The trail never writes to interpolation settings, entities or commands.
 enum { TRAIL_BONES = 17, TRAIL_CAP = 48 };
 typedef struct {
@@ -89,7 +89,12 @@ static void Trail_Draw( const vec3_t eye )
 		Trail_Reset();
 		return;
 	}
-	const double now = cl.time;
+	static float lastInterp;
+	const float offset = cl_nointerp.value > 0 ? 0 : cl_interp.value;
+	const double now = cl.time - offset;
+	// A timing change shifts the render clock. Do not join two different timelines.
+	if( offset != lastInterp ) Trail_Reset();
+	lastInterp = offset;
 	if( server != cl.servercount || self != cl.playernum || now < last || now-last > 0.2 )
 		Trail_Reset();
 	self = cl.playernum;

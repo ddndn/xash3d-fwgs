@@ -51,7 +51,12 @@ final class MenuOverlay {
     private final int[] origin = new int[2];
     private final WebView panel;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final float[] edits = new float[59];
+    // Original ESP colors and the three chams colors are packed RGB24.
+    private static boolean isPaletteIndex(int key) {
+        return (key>=44 && key<54) || (key>=59 && key<62);
+    }
+    private final float[] edits = new float[63];
+    private int lastInterp=-1, lastRate=-1, lastLC=-1, lastNoInterp=-1;
     private boolean opened, playing, refresh = true;
     private volatile boolean destroyed, ready;
     private volatile int preview;
@@ -336,7 +341,7 @@ final class MenuOverlay {
         }
         @JavascriptInterface public void change(int key,float value) {
             synchronized(MenuOverlay.this) {
-                if(opened && key>=0 && key<edits.length && value>=0 && value<=(key>=44 && key<54 ? 0xFFFFFF : 10000))
+                if(opened && key>=0 && key<edits.length && value>=0 && value<=(isPaletteIndex(key) ? 0xFFFFFF : 10000))
                     edits[key]=value;
             }
         }
@@ -375,7 +380,18 @@ final class MenuOverlay {
     synchronized float[] exchange(float[] values,long id,boolean active) {
         int n=edits.length;
         final int labelOffset = n + 36;
-        if(!ready || destroyed || values.length != labelOffset + playerLabel.length) return null;
+        final int timing = labelOffset + playerLabel.length;
+        if(!ready || destroyed || values.length != timing+4) return null;
+        if(opened) {
+            int ms=Math.round(values[timing]*1000f);
+            int rate=Math.round(values[timing+1]);
+            int lc=values[timing+2]!=0 ? 1 : 0;
+            int noInterp=values[timing+3]!=0 ? 1 : 0;
+            if(refresh || ms!=lastInterp || rate!=lastRate || lc!=lastLC || noInterp!=lastNoInterp) {
+                lastInterp=ms; lastRate=rate; lastLC=lc; lastNoInterp=noInterp;
+                ui.post(() -> send("setTiming("+ms+","+rate+","+lc+","+noInterp+")"));
+            }
+        }
         if (opened) {
             boolean changed = refresh;
             for (int i = 0; i < playerLabel.length; ++i) {

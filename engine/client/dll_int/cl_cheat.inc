@@ -23,9 +23,14 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_name, "15660799", FCVAR_ARCHIVE, "Ni
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_distance, "12901624", FCVAR_ARCHIVE, "Distance labels RGB" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_weapon, "15330036", FCVAR_ARCHIVE, "Weapon labels RGB" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_trail, "16732776", FCVAR_ARCHIVE, "Backtrack trail RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_chams_color_body, "10898943", FCVAR_ARCHIVE, "Chams visible model RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_chams_color_hidden, "8267459", FCVAR_ARCHIVE, "Chams occluded model RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_chams_color_glow, "11421183", FCVAR_ARCHIVE, "Chams glow RGB" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_visible_override, "1", FCVAR_ARCHIVE, "Use the visible color over team colors" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_line_match, "1", FCVAR_ARCHIVE, "Match snap lines to player colors" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_backtrack, "0", FCVAR_ARCHIVE, "Draw fading past player poses" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_native_interp, "1", FCVAR_ARCHIVE, "Use the 10 ms native client timing preset" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_timing_backup, "", FCVAR_ARCHIVE, "Client timing settings before the preset" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_backtrack, "1", FCVAR_ARCHIVE, "Draw fading past player poses" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_backtrack_ms, "240", FCVAR_ARCHIVE, "Length of the pose trail in milliseconds" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_backtrack_poses, "4", FCVAR_ARCHIVE, "Number of fading poses" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_box, "1", FCVAR_ARCHIVE, "esp_box" );
@@ -35,7 +40,7 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_preview, "0", 0, "preview" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_style, "1", FCVAR_ARCHIVE, "1 full, 2 corners, 3 rounded" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_history, "0.75", FCVAR_ARCHIVE, "Last seen seconds, 0 to 1" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_recoil_scale, "1", FCVAR_ARCHIVE, "Predicted punch factor, 0 to 2" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_chams, "0", FCVAR_ARCHIVE, "Purple player model tint" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_chams, "0", FCVAR_ARCHIVE, "Custom player model tint" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_debug, "0", 0, "Report HUD slot rejection totals once per second" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp, "1", FCVAR_ARCHIVE, "boxes on enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aimbot, "0", FCVAR_ARCHIVE, "aim assist" );
@@ -149,8 +154,13 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_esp_color_distance );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_color_weapon );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_color_trail );
+	Cvar_RegisterVariable( &z0h1xx3d_chams_color_body );
+	Cvar_RegisterVariable( &z0h1xx3d_chams_color_hidden );
+	Cvar_RegisterVariable( &z0h1xx3d_chams_color_glow );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_visible_override );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_line_match );
+	Cvar_RegisterVariable( &z0h1xx3d_native_interp );
+	Cvar_RegisterVariable( &z0h1xx3d_timing_backup );
 	Cvar_RegisterVariable( &z0h1xx3d_backtrack );
 	Cvar_RegisterVariable( &z0h1xx3d_backtrack_ms );
 	Cvar_RegisterVariable( &z0h1xx3d_backtrack_poses );
@@ -208,6 +218,45 @@ rebash_kz_bhop_break_anim = Cvar_Get( "rebash_kz_bhop_break_anim", "0", 0, "brea
 rebash_kz_bhop_notouch = Cvar_Get( "rebash_kz_bhop_notouch", "0", 0, "notouch mode" );
 
 done = true;
+}
+
+// Apply normal client settings once on joining a multiplayer game, or on
+// a preset change. Never fight server limits or overwrite a command per frame.
+static void Menu_UpdateTiming( void )
+{
+	static int activeServer;
+	static qboolean applied;
+	const qboolean running = cls.state == ca_active && !cls.demoplayback && cl.maxclients > 1 && !cl.background;
+	if( !running ) applied = false;
+	const char *saved = z0h1xx3d_timing_backup.string;
+	if( !z0h1xx3d_native_interp.value ) {
+		float oldRate, oldInterp, oldLC, oldDisable;
+		applied = false;
+		if( !saved || !*saved ) return;
+		if( sscanf(saved,"%f %f %f %f",&oldRate,&oldInterp,&oldLC,&oldDisable)==4 &&
+			oldRate>=0 && oldRate<=10000 && oldInterp>=0 && oldInterp<=1 &&
+			oldLC>=0 && oldLC<=1 && oldDisable>=0 && oldDisable<=1 ) {
+			Cvar_SetValue("cl_updaterate",oldRate);
+			Cvar_SetValue("ex_interp",oldInterp);
+			Cvar_SetValue("cl_lc",oldLC);
+			Cvar_SetValue("cl_nointerp",oldDisable);
+		}
+		Cvar_Set("z0h1xx3d_timing_backup","");
+		return;
+	}
+	if( !running || (applied && activeServer == cl.servercount) ) return;
+	if( !saved || !*saved ) {
+		char original[96];
+		Q_snprintf(original,sizeof(original),"%.6f %.6f %d %d",cl_updaterate.value,
+			cl_interp.value,!!Cvar_VariableValue("cl_lc"),!!cl_nointerp.value);
+		Cvar_Set("z0h1xx3d_timing_backup",original);
+	}
+	if( cl_updaterate.value < 100 ) Cvar_SetValue("cl_updaterate",100);
+	Cvar_SetValue("cl_nointerp",0);
+	Cvar_SetValue("cl_lc",1);
+	Cvar_SetValue("ex_interp",0.01f);
+	activeServer = cl.servercount;
+	applied = true;
 }
 
 // Only report the result of the local setting. The connected ID is a separate value.
@@ -325,9 +374,20 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_backtrack, 0, 1 },
 		{ &z0h1xx3d_backtrack_ms, 100, 500 },
 		{ &z0h1xx3d_backtrack_poses, 2, 6 },
+		{ &z0h1xx3d_chams_color_body, 0, 16777215 },
+		{ &z0h1xx3d_chams_color_hidden, 0, 16777215 },
+		{ &z0h1xx3d_chams_color_glow, 0, 16777215 },
+		{ &z0h1xx3d_native_interp, 0, 1 },
 	};
 	enum { N = sizeof(map)/sizeof(map[0]) };
-	float data[N+36+LABEL_COLORS+LABEL_BYTES];
+	enum { TIMING = N + 36 + LABEL_COLORS + LABEL_BYTES };
+	float data[TIMING+4];
+	Menu_UpdateTiming();
+	// Read-only values reflect engine clamping, including after a reconnect.
+	data[TIMING] = cl_interp.value;
+	data[TIMING+1] = cl_updaterate.value;
+	data[TIMING+2] = Cvar_VariableValue("cl_lc");
+	data[TIMING+3] = cl_nointerp.value;
 	uint64_t id = 0;
 	const int active = cls.state == ca_active && !cls.spectator && cl.local.health > 0 && !cl.intermission;
 	if( cls.state == ca_active && COM_IsGoldSrcProtocol(cls.net_protocol) )
@@ -351,6 +411,7 @@ void Cheat_AndroidFrame( void )
 		if(data[i]>=map[i].min && data[i]<=map[i].max && data[i]!=map[i].var->value)
 			Cvar_SetValue(map[i].var->name,data[i]);
 	}
+	Menu_UpdateTiming();
 	if(data[N+2]==1) Cheat_RandomSteamId();
 	if(data[N+2]==2) Cheat_ClearSteamId();
 }
@@ -2492,7 +2553,7 @@ static void Menu_DrawOpenButton( void )
 static void Cheat_Menu( void )
 {
 	static const char *titles[]={"Aimbot","Silent aim","Movement","Visuals","Misc","Settings"};
-	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop purple chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings prediction fov"};
+	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings prediction fov"};
 	static int search;
 	static char query[14];
 	static double saving;
@@ -2613,7 +2674,7 @@ static void Cheat_Menu( void )
 		}
 	}
 	static const int rows[]={7,6,4,7,7,4};
-	for(int i=1;i<(details==4?1:details==3?3:rows[menu.tab]);i++) Menu_Fill(176,106+60*i,752,1,49,50,54,255);
+	for(int i=1;i<(details==4?1:details==3?4:rows[menu.tab]);i++) Menu_Fill(176,106+60*i,752,1,49,50,54,255);
 #define ROW(i,label,key) Menu_Row(136+60*(i),label,&z0h1xx3d_##key)
 #define BAR(i,label,key,l,h,u) Menu_Bar(136+60*(i),label,&z0h1xx3d_##key,l,h,u,i)
 #define PICK(i,label,key,list,n) Menu_ComboCol(672,136+60*(i),248,label,&z0h1xx3d_##key,list,n,i)
@@ -2626,12 +2687,13 @@ static void Cheat_Menu( void )
 		ROW(0,"Enable silent aim",silent_aim); ROW(1,"Rage mode",silent_rage); ROW(2,"Visible only",silent_visible);
 		PICK(3,"Target",silent_target,targets,3); PICK(4,"Aim point",silent_bone,bones,5);
 		BAR(5,"Field of view",silent_fov,1,40,"%"); break;
-	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Purple chams",chams); ROW(3,"Bounding box",esp_box);break;
+	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Player chams",chams); ROW(3,"Bounding box",esp_box);break;
 	case 3:
 		if( details == 3 ) {
-			ROW(0,"Backtrack trail",backtrack);
-			BAR(1,"Trail length",backtrack_ms,100,500," ms");
-			BAR(2,"Past poses",backtrack_poses,2,6,"");
+			ROW(0,"10 ms interpolation and lag compensation",native_interp);
+			ROW(1,"Backtrack trail",backtrack);
+			BAR(2,"Trail length",backtrack_ms,100,500," ms");
+			BAR(3,"Past poses",backtrack_poses,2,6,"");
 			break;
 		}
 		ROW(0,"Enable ESP",esp); ROW(1,"Snap lines",esp_lines);
@@ -3092,6 +3154,7 @@ static void Cheat_DrawWorld( void )
 static void Cheat_DrawESP( void )
 {
 	Cheat_Register();
+	Menu_UpdateTiming();
 	if( cls.state != ca_active ) { Trail_Reset(); return; }
 	Cheat_DrawWorld();
 	if(!overlayAvailable) Cheat_Menu();

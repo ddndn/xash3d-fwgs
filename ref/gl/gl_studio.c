@@ -1430,6 +1430,18 @@ static void R_LightLambert( vec4_t light[MAX_LOCALLIGHTS], const vec3_t normal, 
 }
 
 static qboolean overlayFlatBody, overlayShade;
+static byte overlayBodyColor[3], overlayHiddenColor[3], overlayGlowColor[3];
+
+// Read the palette once per body part, outside the vertex loop.
+// Keep old engine defaults when the newer cvars are unavailable.
+static void R_OverlayColor( const char *key, int fallback, byte out[3] )
+{
+	const cvar_t *v = gEngfuncs.pfnGetCvarPointer(key);
+	const int rgb = v && v->value >= 0 && v->value <= 0xFFFFFF ? (int)v->value : fallback;
+	out[0] = (rgb >> 16) & 255;
+	out[1] = (rgb >> 8) & 255;
+	out[2] = rgb & 255;
+}
 
 static qboolean R_OverlayBody( void )
 {
@@ -1456,7 +1468,9 @@ static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *
 			const float *lit=g_studio.lightvalues[ptricmds[1]];
 			brightness=bound(0.45f,0.45f+0.55f*(lit[0]+lit[1]+lit[2])/3.0f,1.0f);
 		}
-		color[0]=166*brightness; color[1]=77*brightness; color[2]=255*brightness; color[3]=tr.blend*255;
+		for( int c = 0; c < 3; ++c )
+			color[c] = (byte)(overlayBodyColor[c] * brightness);
+		color[3] = tr.blend * 255;
 		return;
 	}
 	float	*lv = (float *)g_studio.lightvalues[ptricmds[1]];
@@ -2075,7 +2089,7 @@ static void R_StudioPlayerGlow( void )
 		const float radius = pass ? 0.85f : 1.8f;
 		for( int i = 0; i < count; i++ )
 			VectorMA( g_studio.verts[i], radius, g_studio.norms[i], g_studio.arrayverts[i] );
-		pglColor4ub( 174, 69, 255, pass ? 110 : 44 );
+		pglColor4ub( overlayGlowColor[0], overlayGlowColor[1], overlayGlowColor[2], pass ? 110 : 44 );
 		pglVertexPointer( 3, GL_FLOAT, sizeof( vec3_t ), g_studio.arrayverts );
 		GL_DrawRangeElements( GL_TRIANGLES, 0, count - 1, used, GL_UNSIGNED_SHORT, g_studio.arrayelems );
 	}
@@ -2083,7 +2097,7 @@ static void R_StudioPlayerGlow( void )
 	// Fill just the occluded fragments. Leave world depth intact for later draws.
 	pglDisable( GL_BLEND );
 	pglDepthFunc( GL_GREATER );
-	pglColor4ub( 126, 38, 195, 255 );
+	pglColor4ub( overlayHiddenColor[0], overlayHiddenColor[1], overlayHiddenColor[2], 255 );
 	pglVertexPointer( 3, GL_FLOAT, sizeof( vec3_t ), g_studio.verts );
 	GL_DrawRangeElements( GL_TRIANGLES, 0, count - 1, used, GL_UNSIGNED_SHORT, g_studio.arrayelems );
 
@@ -2100,6 +2114,12 @@ static void R_StudioDrawPoints( void )
 	R_StudioCapturePlayerBones();
 	const qboolean flatBody = R_OverlayBody();
 	overlayShade = flatBody && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_chams_shade");
+	if( flatBody )
+	{
+		R_OverlayColor( "z0h1xx3d_chams_color_body", 0xA64DFF, overlayBodyColor );
+		R_OverlayColor( "z0h1xx3d_chams_color_hidden", 0x7E26C3, overlayHiddenColor );
+		R_OverlayColor( "z0h1xx3d_chams_color_glow", 0xAE45FF, overlayGlowColor );
+	}
 
 	float		shellscale = 0.0f;
 	qboolean		need_sort = false;

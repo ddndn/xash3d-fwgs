@@ -199,7 +199,7 @@ Aim:['<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'
 Visuals:['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',{
  'Player ESP':[t('esp','Enable ESP',true),t('box','Bounding box',true),s('style','Box style',['Full','Corners','Rounded']),t('outline','Box outline',true),t('fill','Box background',true),t('skel','Skeleton'),t('snap','Snap lines',true),t('nick','Nickname',true),t('dl','Distance labels',true),r('dist','Max distance',100,0,500,'m'),t('enemies','Show enemies',true),t('mates','Show teammates'),r('history','Last seen',750,0,1000,'ms')],
  'ESP preview':[{t:'p'}],
- 'World':[t('chams','Glowing chams'),t('shade','Shaded models'),t('wep','Weapon / C4 / VIP',true),t('circ','FOV circles',true)],
+ 'World':[t('wep','Weapon / C4 / VIP',true),t('circ','FOV circles',true)],
  'ESP colors':[t('highlight','Use visible color',true),t('match','Match lines to player color',true),
   rgb('rgb_ct','Counter-Terrorists',0x8F92FF),
   rgb('rgb_t','Terrorists',0xC974FF),
@@ -210,7 +210,11 @@ Visuals:['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12
   rgb('rgb_name','Nicknames',0xEEF6FF),
   rgb('rgb_distance','Distance labels',0xC4DCF8),
   rgb('rgb_weapon','Weapon labels',0xE9EAF4)],
- 'Backtrack':[t('trail','Fading pose trail'),{t:'hint'},r('duration','Trail length',240,100,500,'ms','trail'),r('poses','Past poses',4,2,6,'','trail'),rgb('rgb_trail','Trail color',0xFF5268)]}],
+ 'Backtrack':[t('timing','10 ms preset',true),{t:'timingInfo'},t('trail','Fading pose trail',true),{t:'hint'},r('duration','Trail length',240,100,500,'ms','trail'),r('poses','Past poses',4,2,6,'','trail'),rgb('rgb_trail','Trail color',0xFF5268)],
+ 'Chams':[t('chams','Glowing chams'),t('shade','Shaded models'),
+  rgb('rgb_body','Visible model',0xA64DFF),
+  rgb('rgb_hidden','Occluded model',0x7E26C3),
+  rgb('rgb_glow','Glow',0xAE45FF)]}],
 Movement:['<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>',{'Movement':[t('bhop','Bunny hop'),t('third','Third person')]}],
 Misc:['<path d="M5 12h.01M12 12h.01M19 12h.01"/>',{
  'Steam ID':[{t:'b'}],
@@ -245,9 +249,15 @@ function setPaint(v){
  }
  S[editing]=v;save(editing);
 }
+let timingText='Connect to a multiplayer server to apply the preset.';
+function setTiming(ms,rate,lc,off){
+ timingText=(off?'Interpolation off':'ex_interp '+(ms/1000).toFixed(3))+' · '+rate+' updates/s · cl_lc '+lc;
+ if($('timing-status'))$('timing-status').textContent=timingText;
+}
 function row(o){
+ if(o.t==='timingInfo')return `<p id="timing-status" class="trail-note">${timingText}</p><p class="trail-note">Requests lag compensation and at least 100 updates/s. Turn off to restore your previous settings.</p>`;
  if(o.t==='rgb')return picker(o);
- if(o.t==='hint')return '<p class="trail-note">Shows recent poses of moving players. Uses the ESP team and distance filters.</p>';
+ if(o.t==='hint')return '<p class="trail-note">Trail shows past positions. The server decides which hits count.</p>';
  if(o.t=='p'){
   const status=!playing?'Join a round to preview your player.':!canCopy?'Open Third person to preview your player.':failed?'Live preview unavailable. Try Third person.':'Starting live preview…';
   return `<div id="stage"><span class="state">${status}</span><img id="live" alt="Live player preview"></div><div class="actions"><button class="btn ${inline?'on':''}" data-live="card" ${playing&&canCopy?'':'disabled'}>${failed?'Retry live':'Live'}</button><button class="btn" data-live="full" ${playing?'':'disabled'}>Third person</button></div><div id="note">${playing&&!S.esp?'Enable ESP to show the overlay.':inline?'Live · your player':''}</div>`;
@@ -265,7 +275,7 @@ function row(o){
  return `<div class="field"><div><span>${o.l}</span><output>(${S[o.k]}${o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
 }
 let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
-const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses"];
+const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing"];
 const controls=[];Object.values(tabs).forEach(t=>Object.values(t[1]).forEach(rows=>controls.push(...rows)));
 let waiting=false,keyTimer=0,keyLabel='',keyStatus='';
 function keyDone(message){
