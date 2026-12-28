@@ -56,9 +56,7 @@ final class MenuOverlay {
         return (key>=44 && key<54) || (key>=59 && key<62);
     }
     private final float[] edits = new float[65];
-    private int lastWidth=-1, lastHeight=-1, lastScene=-1, requestedSurface=0;
-    private int surfaceTicket;
-    private boolean fixedSurface;
+    private int lastWidth=-1, lastHeight=-1, lastScene=-1;
     private int lastInterp=-1, lastRate=-1, lastLC=-1, lastNoInterp=-1;
     private boolean opened, playing, refresh = true;
     private volatile boolean destroyed, ready;
@@ -82,9 +80,6 @@ final class MenuOverlay {
     MenuOverlay(Activity owner, SurfaceView game) throws Exception {
         activity = owner;
         surface = game;
-        surface.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            if(r-l!=or-ol || b-t!=ob-ot) reportSize();
-        });
         Arrays.fill(edits, -1f);
         String html;
         try (InputStream in = owner.getAssets().open("panel10.html");
@@ -383,65 +378,16 @@ final class MenuOverlay {
         if(!destroyed && opened) panel.evaluateJavascript(js,null);
     }
 
-    // The Android surface owns the resolution on all renderers. The WebView
-    // and launcher live in separate windows and keep their display coordinates.
-    private void applySurfaceSize(int code) {
-        if(destroyed) return;
-        final int serial=++surfaceTicket;
-        final int w=code>>12,h=code&4095;
-        if(code<=1 || w<320 || h<200 || w<h || w*h>8294400) {
-            if(fixedSurface) surface.getHolder().setSizeFromLayout();
-            fixedSurface=false;
-            if(code>1) sizeFailed();
-            return;
-        }
-        try {
-            fixedSurface=true;
-            surface.getHolder().setFixedSize(w,h);
-            ui.postDelayed(() -> {
-                if(destroyed || serial!=surfaceTicket) return;
-                Rect frame=surface.getHolder().getSurfaceFrame();
-                if(frame.width()!=w || frame.height()!=h) sizeFailed();
-                else reportSize();
-            },2200);
-        } catch(RuntimeException ex) {
-            Log.w("MenuOverlay","Surface resize unavailable",ex);
-            sizeFailed();
-        }
-    }
-
-    private void sizeFailed() {
-        // Do not persist a mode that could not be allocated.
-        applySurfaceSize(1);
-        synchronized(this) {
-            if(edits[64]<0) edits[64]=1;
-        }
-        send("setResolution("+surface.getWidth()+","+surface.getHeight()+",-2,true)");
-    }
-
-    private void reportSize() {
-        if(destroyed || !opened) return;
-        int w=surface.getWidth(), h=surface.getHeight();
-        Rect frame=surface.getHolder().getSurfaceFrame();
-        if(w<=0 || h<=0 || frame.isEmpty()) return;
-        int actual=frame.width()==w && frame.height()==h ? 1 : (frame.width()<<12)|frame.height();
-        send("setResolution("+w+","+h+","+actual+",true)");
-    }
-
+    // Rendering resolution is owned by the renderer. Leave the SDL surface and input at native size.
     synchronized float[] exchange(float[] values,long id,boolean active) {
         int n=edits.length;
         final int labelOffset = n + 36;
         final int timing = labelOffset + playerLabel.length;
         if(!ready || destroyed || values.length != timing+7) return null;
         int width=(int)values[timing+4],height=(int)values[timing+5],scene=(int)values[timing+6];
-        int request=(int)(edits[64]>=0 ? edits[64] : values[64]);
-        if(request!=requestedSurface) {
-            requestedSurface=request;
-            ui.post(() -> applySurfaceSize(request));
-        }
         if(opened && (refresh || width!=lastWidth || height!=lastHeight || scene!=lastScene)) {
             lastWidth=width; lastHeight=height; lastScene=scene;
-            ui.post(this::reportSize);
+            ui.post(() -> send("setResolution("+width+","+height+","+scene+")"));
         }
         if(opened) {
             int ms=Math.round(values[timing]*1000f);

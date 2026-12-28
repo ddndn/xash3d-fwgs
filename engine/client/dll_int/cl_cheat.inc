@@ -411,9 +411,12 @@ void Cheat_AndroidFrame( void )
 	data[TIMING+4] = refState.width;
 	data[TIMING+5] = refState.height;
 	const char *renderer = Cvar_VariableString("r_refdll_loaded");
-	// Static GLES and software renderers do not implement scene targets.
-	data[TIMING+6] = (!Q_stricmp(renderer,"gles1") || !Q_stricmp(renderer,"gles2") ||
-		!Q_stricmp(renderer,"soft")) ? -3 : z0h1xx3d_scene_live.value;
+	// Android GL renderers report their actual scene size.
+	qboolean nativeOnly = !Q_stricmp(renderer,"soft");
+#if !XASH_ANDROID
+	nativeOnly = nativeOnly || !Q_stricmp(renderer,"gles1") || !Q_stricmp(renderer,"gles2");
+#endif
+	data[TIMING+6] = nativeOnly ? -3 : z0h1xx3d_scene_live.value;
 	Menu_UpdateTiming();
 	// Read-only values reflect engine clamping, including after a reconnect.
 	data[TIMING] = cl_interp.value;

@@ -349,7 +349,7 @@ void R_ClearDecals( void );
 //
 // gl_fbo.c
 //
-#if !XASH_GLES || !XASH_GL_STATIC
+#if !XASH_GLES || !XASH_GL_STATIC || XASH_ANDROID
 void GL_CheckRenderTargets( void );
 void GL_FreeRenderTargets( void );
 void GL_GetSceneTargetSize( int *width, int *height );
@@ -369,7 +369,7 @@ static inline void GL_GetSceneTargetSize( int *width, int *height )
 	*width = gpGlobals->width;
 	*height = gpGlobals->height;
 }
-#endif // !XASH_GLES || !XASH_GL_STATIC
+#endif // !XASH_GLES || !XASH_GL_STATIC || XASH_ANDROID
 
 //
 // gl_draw.c

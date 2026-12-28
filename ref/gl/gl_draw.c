@@ -187,7 +187,8 @@ void R_Set2DMode( qboolean enable )
 	}
 	else
 	{
-		GL_BindSceneTarget();
+		if( GL_RenderTargetsActive() )
+			GL_BindSceneTarget();
 
 		pglDepthMask( GL_TRUE );
 		pglEnable( GL_DEPTH_TEST );

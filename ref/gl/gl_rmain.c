@@ -559,8 +559,21 @@ void R_SetupGL( qboolean set_gl_state )
 	{
 		int scene_width, scene_height;
 
-		GL_BindSceneTarget();
-		GL_GetSceneTargetSize( &scene_width, &scene_height );
+#if XASH_ANDROID && XASH_GLES && XASH_GL_STATIC
+		// Only the game world uses the reduced backbuffer viewport.
+		// Menu model previews are part of the native-resolution interface.
+		if( !FBitSet( RI.rvp.flags, RF_DRAW_WORLD ))
+		{
+			GL_BindWindowTarget();
+			scene_width = gpGlobals->width;
+			scene_height = gpGlobals->height;
+		}
+		else
+#endif
+		{
+			GL_BindSceneTarget();
+			GL_GetSceneTargetSize( &scene_width, &scene_height );
+		}
 
 		// set up viewport (main, playersetup)
 		int x = RI.rvp.viewport[0] * scene_width / gpGlobals->width;
