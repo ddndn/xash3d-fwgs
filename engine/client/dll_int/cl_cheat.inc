@@ -299,9 +299,27 @@ static int Cheat_ModelTeam( int index )
 	return 0;
 }
 
+// GoldSrc collision and movement fields describe prediction. Neither proves
+// that a player is observing. Require independent HUD and rendered-pose evidence.
+static qboolean Cheat_GoldSrcBody( const cl_entity_t *ent, int slot )
+{
+	vec3_t head;
+	if( !COM_IsGoldSrcProtocol(cls.net_protocol) || !cl.validsequence ||
+		slot < 1 || slot > cl.maxclients || !ent || !ent->player || ent->index != slot ||
+		!ent->model || !ent->curstate.modelindex || ent->curstate.messagenum != cl.validsequence ||
+		(ent->curstate.effects & EF_NODRAW) || cl.players[slot-1].spectator ||
+		!csIsDead || csIsDead(slot) || !clgame.dllFuncs.pfnGetPlayerTeam ) return false;
+	const int team = clgame.dllFuncs.pfnGetPlayerTeam(slot);
+	if( team != 1 && team != 2 ) return false;
+	const cl_entity_t *local = CL_GetEntityByIndex(cl.playernum+1);
+	if( !local || (local->curstate.iuser1 == 4 && local->curstate.iuser2 == slot) ) return false;
+	return CL_GetStudioBonePosition(slot,0,head) && !VectorIsNull(head);
+}
+
 static qboolean Cheat_Observer( const cl_entity_t *ent, int slot )
 {
 	if( !ent->curstate.spectator ) return false;
+	if( COM_IsGoldSrcProtocol(cls.net_protocol) ) return !Cheat_GoldSrcBody(ent,slot);
 	if( ent->curstate.movetype != MOVETYPE_WALK || ent->curstate.solid == SOLID_NOT ||
 		!clgame.dllFuncs.pfnGetPlayerTeam || !csIsDead || csIsDead(slot) ) return true;
 	const int team = clgame.dllFuncs.pfnGetPlayerTeam(slot);
@@ -340,9 +358,13 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 	if( !frame->valid || e->curstate.messagenum != cl.validsequence ) return NULL;
 	const entity_state_t *state = &frame->playerstate[i-1];
 	if( state->messagenum != cl.validsequence || !state->modelindex ||
-		(state->effects & EF_NODRAW) || state->solid == SOLID_NOT ) return NULL;
+		(state->effects & EF_NODRAW) || (e->curstate.effects & EF_NODRAW) ) return NULL;
 	if( e->index != i || !e->model || (csIsDead && csIsDead(i)) ) return NULL;
-	if( Cheat_Observer(e,i) ) return NULL;
+	if( (state->solid == SOLID_NOT || e->curstate.solid == SOLID_NOT) )
+	{
+		if( !Cheat_GoldSrcBody(e,i) ) return NULL;
+	}
+	else if( Cheat_Observer(e,i) ) return NULL;
 
 	// Ignore inactive/unassigned CS slots when the client provides team data.
 	playerTeam = Cheat_DisplayTeam( i );
@@ -350,9 +372,6 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 	if( playerTeam > 2 || playerTeam < 0 ) return NULL;
 	if( !teammates && playerTeam && myTeam && playerTeam == myTeam ) return NULL;
 
-	// Reject stale/non-renderable player entities and corpses.
-	if( e->curstate.effects & EF_NODRAW ) return NULL;
-	if( e->curstate.solid == SOLID_NOT ) return NULL;
 	return e;
 }
 
@@ -2767,14 +2786,20 @@ static void Cheat_DrawWorld( void )
 	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
 	int counts[11] = {0};
 	unsigned char live[MAX_CLIENTS+1] = {0};
-	const qboolean clientOverlay = csFrameOverlay || csOverlayV8;
-	if( csFrameOverlay )
+	const qboolean clientOverlay = csFrameOverlayV2 || csFrameOverlay || csOverlayV8;
+	if( csFrameOverlayV2 || csFrameOverlay )
 	{
-		unsigned char teams[MAX_CLIENTS+1] = {0};
+		unsigned char teams[MAX_CLIENTS+1] = {0}, confirmed[MAX_CLIENTS+1] = {0};
+		const qboolean gs = COM_IsGoldSrcProtocol(cls.net_protocol);
 		for( int i = 1; i <= cl.maxclients && i <= MAX_CLIENTS; ++i )
+		{
 			teams[i] = (unsigned char)Cheat_DisplayTeam(i);
-		// validsequence identifies the last complete entity packet on both protocols.
-		csFrameOverlay(eye,live,MAX_CLIENTS,counts,cl.validsequence,teams);
+			if( csFrameOverlayV2 && gs )
+				confirmed[i] = Cheat_GoldSrcBody(CL_GetEntityByIndex(i),i);
+		}
+		if( csFrameOverlayV2 )
+			csFrameOverlayV2(eye,live,MAX_CLIENTS,counts,cl.validsequence,teams,gs ? confirmed : NULL);
+		else csFrameOverlay(eye,live,MAX_CLIENTS,counts,cl.validsequence,teams);
 	}
 	else if( csOverlayV8 ) csOverlayV8(eye,live,MAX_CLIENTS,counts);
 	else if( csDrawHUDBoxes ) csDrawHUDBoxes(eye);
@@ -2919,6 +2944,7 @@ static void Cheat_DrawWorld( void )
 		if( cl.time >= next || cl.time + 1.1 < next ) {
 			next = cl.time + 1.0;
 			int stale=0, nodraw=0, observer=0, camera=0, flagged=0, eligible=0, bones=0;
+			int rendered=0, playing=0, confirmed=0, nonsolid=0, nonwalk=0;
 			const cl_entity_t *local = CL_GetEntityByIndex(cl.playernum + 1);
 			for( int n=1; n<=cl.maxclients; n++ )
 			{
@@ -2929,6 +2955,13 @@ static void Cheat_DrawWorld( void )
 				if( st->messagenum != cl.validsequence ) { stale++; continue; }
 				if( st->effects & EF_NODRAW ) { nodraw++; continue; }
 				if( local && local->curstate.iuser1==4 && local->curstate.iuser2==n ) { camera++; continue; }
+				vec3_t headPos;
+				const int hudTeam = clgame.dllFuncs.pfnGetPlayerTeam ? clgame.dllFuncs.pfnGetPlayerTeam(n) : 0;
+				if( (hudTeam==1 || hudTeam==2) && csIsDead && !csIsDead(n) ) playing++;
+				if( CL_GetStudioBonePosition(n,0,headPos) ) rendered++;
+				if( Cheat_GoldSrcBody(ent,n) ) confirmed++;
+				if( st->solid==SOLID_NOT ) nonsolid++;
+				if( st->movetype!=MOVETYPE_WALK ) nonwalk++;
 				if( st->spectator ) {
 					if( Cheat_Observer(ent,n) ) { observer++; continue; }
 					flagged++;
@@ -2939,10 +2972,12 @@ static void Cheat_DrawWorld( void )
 					if( Cheat_AimPoint(n,0,pos) ) bones++;
 				}
 			}
-			Con_Printf("Slots16 old=%d nodraw=%d spectator=%d watching=%d flaggedWalk=%d solid=%d head=%d aim=%d silent=%d trigger=%d\n",
+			Con_Printf("Models17 hudAlive=%d rendered=%d confirmedGS=%d nonsolid=%d nonwalk=%d teamAPI=%d deadAPI=%d\n",
+				playing,rendered,confirmed,nonsolid,nonwalk,!!clgame.dllFuncs.pfnGetPlayerTeam,!!csIsDead);
+			Con_Printf("Slots17 old=%d nodraw=%d spectator=%d watching=%d flaggedBody=%d eligible=%d head=%d aim=%d silent=%d trigger=%d\n",
 				stale,nodraw,observer,camera,flagged,eligible,bones,!!z0h1xx3d_aimbot.value,!!z0h1xx3d_silent_aim.value,!!z0h1xx3d_triggerbot.value);
 			Con_Printf("ESP %s %s frame=%d linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d filtered=%d range=%d projection=%d boxes=%d last=%d\n",
-				COM_IsGoldSrcProtocol(cls.net_protocol) ? "GoldSrc" : "Xash3D", csFrameOverlay ? "FrameV1" : csOverlayV8 ? "V8" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), cl.validsequence, counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
+				COM_IsGoldSrcProtocol(cls.net_protocol) ? "GoldSrc" : "Xash3D", csFrameOverlayV2 ? "FrameV2" : csFrameOverlay ? "FrameV1" : csOverlayV8 ? "V8" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), cl.validsequence, counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
 		}
 	}
 	menu.ox = old_ox;

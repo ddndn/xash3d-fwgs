@@ -21,6 +21,8 @@ GNU General Public License for more details.
 static vec3_t cl_studio_bone_positions[MAX_CLIENTS + 1][MAXSTUDIOBONES];
 static qboolean cl_studio_bone_valid[MAX_CLIENTS + 1][MAXSTUDIOBONES];
 static double cl_studio_bone_time[MAX_CLIENTS + 1];
+static int cl_studio_bone_message[MAX_CLIENTS + 1], cl_studio_bone_model[MAX_CLIENTS + 1];
+static unsigned int cl_studio_bone_frame[MAX_CLIENTS + 1];
 
 void CL_StoreStudioBones( cl_entity_t *e, const float (*bones)[3][4], int count )
 {
@@ -30,6 +32,9 @@ void CL_StoreStudioBones( cl_entity_t *e, const float (*bones)[3][4], int count 
 	if( index < 1 || index > MAX_CLIENTS ) return;
 	count = bound( 0, count, MAXSTUDIOBONES );
 	cl_studio_bone_time[index] = host.realtime;
+	cl_studio_bone_message[index] = e->curstate.messagenum;
+	cl_studio_bone_model[index] = e->curstate.modelindex;
+	cl_studio_bone_frame[index] = host.framecount;
 	for( int i = 0; i < count; i++ )
 	{
 		cl_studio_bone_positions[index][i][0] = bones[i][0][3];
@@ -45,7 +50,14 @@ qboolean CL_GetStudioBonePosition( int entityIndex, int bone, vec3_t out )
 {
 	if( !out || entityIndex < 1 || entityIndex > MAX_CLIENTS || bone < 0 || bone >= MAXSTUDIOBONES ) return false;
 	if( !cl_studio_bone_valid[entityIndex][bone] ) return false;
-	if( host.realtime - cl_studio_bone_time[entityIndex] > 0.1 ) return false; // not drawn lately
+	// HUD uses this draw. CreateMove runs before the next draw and can use the
+	// preceding one, but never reuse a pose after a slot or packet changes.
+	const cl_entity_t *ent = CL_GetEntityByIndex(entityIndex);
+	if( !ent || !ent->player || ent->curstate.messagenum != cl_studio_bone_message[entityIndex] ||
+		ent->curstate.modelindex != cl_studio_bone_model[entityIndex] ||
+		host.framecount - cl_studio_bone_frame[entityIndex] > 1u ) return false;
+	const double age = host.realtime - cl_studio_bone_time[entityIndex];
+	if( age < 0 || age > 0.1 ) return false;
 	VectorCopy( cl_studio_bone_positions[entityIndex][bone], out );
 	return true;
 }

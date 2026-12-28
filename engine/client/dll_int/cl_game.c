@@ -4020,6 +4020,9 @@ static void CL_CheckLoadedSDL2( const char *name )
 
 typedef void (GAME_EXPORT *overlay_frame_fn)(const float *, unsigned char *, int, int *, int, const unsigned char *);
 static overlay_frame_fn csFrameOverlay;
+typedef void (GAME_EXPORT *overlay_frame_v2_fn)(const float *, unsigned char *, int, int *, int,
+	const unsigned char *, const unsigned char *);
+static overlay_frame_v2_fn csFrameOverlayV2;
 static void Cheat_Register( void );
 static void (GAME_EXPORT *csOverlayV8)(const float *, unsigned char *, int, int *);
 static void (GAME_EXPORT *csDrawHUDBoxes)(const float *);
@@ -4146,6 +4149,7 @@ qboolean CL_LoadProgs( const char *name )
 
 	// Register archived settings before valve.rc executes config.cfg.
 	Cheat_Register();
+	csFrameOverlayV2 = (overlay_frame_v2_fn)COM_GetProcAddress(clgame.hInstance,"HUD_DrawOverlayFrameV2");
 	csFrameOverlay = (overlay_frame_fn)COM_GetProcAddress(clgame.hInstance,"HUD_DrawOverlayFrameV1");
 	csOverlayV8 = (void (GAME_EXPORT *)(const float *, unsigned char *, int, int *))COM_GetProcAddress(clgame.hInstance,"HUD_DrawOverlayV8");
 	csDrawHUDBoxes = (void (GAME_EXPORT *)(const float *))COM_GetProcAddress(clgame.hInstance,"HUD_DrawLegacyESP");
