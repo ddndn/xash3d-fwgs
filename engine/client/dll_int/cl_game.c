@@ -4020,6 +4020,7 @@ static void CL_CheckLoadedSDL2( const char *name )
 
 typedef void (GAME_EXPORT *overlay_frame_fn)(const float *, unsigned char *, int, int *, int, const unsigned char *);
 static overlay_frame_fn csFrameOverlay;
+static void Cheat_Register( void );
 static void (GAME_EXPORT *csOverlayV8)(const float *, unsigned char *, int, int *);
 static void (GAME_EXPORT *csDrawHUDBoxes)(const float *);
 static int (GAME_EXPORT *csVisualTeam)(int);
@@ -4143,6 +4144,8 @@ qboolean CL_LoadProgs( const char *name )
 			Con_Reportf( S_WARN "%s: failed to get address of %s proc\n", __func__, cdll_new_exports[i].name );
 	}
 
+	// Register archived settings before valve.rc executes config.cfg.
+	Cheat_Register();
 	csFrameOverlay = (overlay_frame_fn)COM_GetProcAddress(clgame.hInstance,"HUD_DrawOverlayFrameV1");
 	csOverlayV8 = (void (GAME_EXPORT *)(const float *, unsigned char *, int, int *))COM_GetProcAddress(clgame.hInstance,"HUD_DrawOverlayV8");
 	csDrawHUDBoxes = (void (GAME_EXPORT *)(const float *))COM_GetProcAddress(clgame.hInstance,"HUD_DrawLegacyESP");

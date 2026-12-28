@@ -299,20 +299,13 @@ static int Cheat_ModelTeam( int index )
 	return 0;
 }
 
-static int Cheat_Team( int index )
+static qboolean Cheat_Observer( const cl_entity_t *ent, int slot )
 {
-	if( index <= 0 || index > cl.maxclients ) return 0;
-
-	// Prefer the CS client player table. Team IDs come from g_PlayerExtraInfo,
-	// not from model names or guessed world positions.
-	if( clgame.dllFuncs.pfnGetPlayerTeam )
-		{
-		int team = clgame.dllFuncs.pfnGetPlayerTeam( index );
-		if( team != 0 ) return team;
-	}
-
-	// Compatibility fallback for non-CS client DLLs that lack this optional export.
-	return Cheat_ModelTeam(index);
+	if( !ent->curstate.spectator ) return false;
+	if( ent->curstate.movetype != MOVETYPE_WALK || ent->curstate.solid == SOLID_NOT ||
+		!clgame.dllFuncs.pfnGetPlayerTeam || !csIsDead || csIsDead(slot) ) return true;
+	const int team = clgame.dllFuncs.pfnGetPlayerTeam(slot);
+	return team != 1 && team != 2;
 }
 
 // Keep the HUD team authoritative. A zero can mean TeamInfo is still pending.
@@ -342,15 +335,18 @@ static cl_entity_t *Cheat_Player( int i, qboolean teammates )
 
 	me = CL_GetEntityByIndex( self );
 	e = CL_GetEntityByIndex( i );
-	if( !me || !e || !cl.validsequence || !cl.frames[cl.parsecountmod].valid ) return NULL;
-	const entity_state_t *state = &cl.frames[cl.parsecountmod].playerstate[i-1];
-	if( state->messagenum != cl.parsecount || !state->modelindex ||
+	if( !me || !e || !cl.validsequence || !e->player ) return NULL;
+	const frame_t *frame = &cl.frames[cl.validsequence & CL_UPDATE_MASK];
+	if( !frame->valid || e->curstate.messagenum != cl.validsequence ) return NULL;
+	const entity_state_t *state = &frame->playerstate[i-1];
+	if( state->messagenum != cl.validsequence || !state->modelindex ||
 		(state->effects & EF_NODRAW) || state->solid == SOLID_NOT ) return NULL;
-	if( !CL_IsPlayerSlotActive(i) || e->index != i || !e->model ) return NULL;
+	if( e->index != i || !e->model || (csIsDead && csIsDead(i)) ) return NULL;
+	if( Cheat_Observer(e,i) ) return NULL;
 
 	// Ignore inactive/unassigned CS slots when the client provides team data.
-	playerTeam = Cheat_Team( i );
-	myTeam = Cheat_Team( self );
+	playerTeam = Cheat_DisplayTeam( i );
+	myTeam = Cheat_DisplayTeam( self );
 	if( playerTeam > 2 || playerTeam < 0 ) return NULL;
 	if( !teammates && playerTeam && myTeam && playerTeam == myTeam ) return NULL;
 
@@ -416,7 +412,7 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 
 	if( !dp || !dy || fov <= 0.0f || !Cheat_Eye( eye )) return false;
 	if( targetMode < 0 || targetMode > 2 ) targetMode = 0;
-	localTeam = (float)Cheat_Team( self );
+	localTeam = (float)Cheat_DisplayTeam( self );
 	if( targetMode != 2 && localTeam == 0.0f ) return false;
 	float radius = Menu_FovRadius(fov);
 	best = radius*radius;
@@ -426,7 +422,7 @@ static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requ
 		cl_entity_t *e = Cheat_Player( i, true );
 		float team, pitch, yaw, score;
 		if( !e ) continue;
-		team = (float)Cheat_Team( i );
+		team = (float)Cheat_DisplayTeam( i );
 		if( targetMode != 2 )
 		{
 			if( team == 0.0f || localTeam == 0.0f ) continue;
@@ -2736,7 +2732,7 @@ static cl_entity_t *Cheat_VisualPlayer( int i, int *counts, int *team )
 	int t;
 	if( !me || !e || !e->player ) t = -1;
 	else if( e->curstate.messagenum != cl.validsequence ) t = -2;
-	else if( e->curstate.spectator || (e->curstate.effects & EF_NODRAW) ) t = -3;
+	else if( Cheat_Observer(e,i) || (e->curstate.effects & EF_NODRAW) ) t = -3;
 	else if( csIsDead && csIsDead(i) ) t = -4;
 	else if( csVisualTeam && !csIsDead && csVisualTeam(i)==-4 ) t = -4;
 	else t = Cheat_DisplayTeam(i);
@@ -2922,6 +2918,29 @@ static void Cheat_DrawWorld( void )
 		static double next;
 		if( cl.time >= next || cl.time + 1.1 < next ) {
 			next = cl.time + 1.0;
+			int stale=0, nodraw=0, observer=0, camera=0, flagged=0, eligible=0, bones=0;
+			const cl_entity_t *local = CL_GetEntityByIndex(cl.playernum + 1);
+			for( int n=1; n<=cl.maxclients; n++ )
+			{
+				if( n == cl.playernum+1 ) continue;
+				const cl_entity_t *ent = CL_GetEntityByIndex(n);
+				if( !ent || !ent->player || !ent->model || !ent->curstate.modelindex ) continue;
+				const entity_state_t *st = &ent->curstate;
+				if( st->messagenum != cl.validsequence ) { stale++; continue; }
+				if( st->effects & EF_NODRAW ) { nodraw++; continue; }
+				if( local && local->curstate.iuser1==4 && local->curstate.iuser2==n ) { camera++; continue; }
+				if( st->spectator ) {
+					if( Cheat_Observer(ent,n) ) { observer++; continue; }
+					flagged++;
+				}
+				if( Cheat_Player(n,true) ) {
+					vec3_t pos;
+					eligible++;
+					if( Cheat_AimPoint(n,0,pos) ) bones++;
+				}
+			}
+			Con_Printf("Slots16 old=%d nodraw=%d spectator=%d watching=%d flaggedWalk=%d solid=%d head=%d aim=%d silent=%d trigger=%d\n",
+				stale,nodraw,observer,camera,flagged,eligible,bones,!!z0h1xx3d_aimbot.value,!!z0h1xx3d_silent_aim.value,!!z0h1xx3d_triggerbot.value);
 			Con_Printf("ESP %s %s frame=%d linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d filtered=%d range=%d projection=%d boxes=%d last=%d\n",
 				COM_IsGoldSrcProtocol(cls.net_protocol) ? "GoldSrc" : "Xash3D", csFrameOverlay ? "FrameV1" : csOverlayV8 ? "V8" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), cl.validsequence, counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
 		}
@@ -2966,8 +2985,8 @@ static qboolean Cheat_TriggerHit( usercmd_t *cmd )
 	if( along <= 0 ) return false;
 	VectorMA(offset,-along,forward,offset);
 	if( VectorLength(offset) > (bone==0 ? 4.5f : 7.0f) ) return false;
-	team = Cheat_Team( cl.playernum + 1 );
-	other = Cheat_Team( index );
+	team = Cheat_DisplayTeam( cl.playernum + 1 );
+	other = Cheat_DisplayTeam( index );
 	return (team == 1 && other == 2) || (team == 2 && other == 1);
 }
 
