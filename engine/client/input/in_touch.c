@@ -207,6 +207,12 @@ void Touch_NotifyResize( void )
 
 static inline float Touch_ProfileAspectRatio( void )
 {
+#if XASH_ANDROID
+	// Normalized controls must cover the actual display. A saved 4:3
+	// profile on a wide screen used to place the bottom row below y=1.
+	if( refState.width > 0 && refState.height > 0 )
+		return (float)refState.height / refState.width;
+#endif
 	if( touch.config_aspect_ratio >= 0.25f )
 		return touch.config_aspect_ratio;
 
@@ -1101,6 +1107,12 @@ static void Touch_EnableEdit_f( void )
 	touch.resize_finger = touch.move_finger = touch.look_finger = touch.wheel_finger = -1;
 	touch.move_button = NULL;
 	touch.configchanged = true;
+
+#if XASH_ANDROID
+	// Drawing and hit testing already use this ratio. Avoid converting a
+	// second time when opening the editor after a profile change.
+	touch.config_aspect_ratio = touch.actual_aspect_ratio = current_ratio;
+#endif
 
 	/* try determine the best ratio
 	 * User enters editor. Window now have correct size. Need to fix aspect ratio in some cases */

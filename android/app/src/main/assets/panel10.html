@@ -291,14 +291,15 @@ const sizeText=(w,h)=>w+' × '+h;
 const sceneDims=code=>code>1?[code>>12,code&4095]:[nativeWidth,nativeHeight];
 function setResolution(w,h,live){
  nativeWidth=w;nativeHeight=h;liveSize=live;
- if(live===-2)S.resolution=1;
+
  if($('res-content'))$('res-content').innerHTML=resolutionPanel();
 }
 function resolutionPanel(){
  const native=sizeText(nativeWidth,nativeHeight);
  const failed=liveSize===-2;
- let status=liveSize===0?'Waiting for renderer':(liveSize===-1||liveSize===-3)?'Native only on this renderer':failed?'Unsupported size · using native':'Rendering at '+sizeText(...sceneDims(liveSize));
+ let status=liveSize===0?'Waiting for renderer':(liveSize===-1||liveSize===-3)?'Native only on this renderer':failed?'Scene buffer failed · choose a smaller size':'Rendering at '+sizeText(...sceneDims(liveSize));
  const current=S.resolution||1;
+ if(liveSize>1&&current>1&&liveSize!==current)status+=' · requested '+sizeText(...sceneDims(current));
  let html='<div class="res-status" role="status">'+status+'</div>';
  html+='<button class="res-native" data-res="1" aria-pressed="'+(current===1&&liveSize===1)+'">Native <span>'+native+'</span></button>';
  html+='<div class="res-grid">'+modes.map(([w,h])=>{
@@ -310,10 +311,10 @@ function resolutionPanel(){
   '<button data-axis="'+i+'" aria-pressed="'+!!(draft&&axis===i)+'"><small>'+label+'</small>'+(values[i]||'–')+'</button>'
  ).join('')+'</div>';
  if(draft){
-  const valid=+draft[0]>=320&&+draft[1]>=200&&+draft[0]<=4095&&+draft[1]<=4095&&draft[0]*draft[1]<=8294400;
+  const valid=+draft[0]>=320&&+draft[1]>=200&&+draft[0]<=4095&&+draft[1]<=4095;
   html+='<div class="keypad">'+['1','2','3','4','5','6','7','8','9','Clear','0','⌫'].map(d=>'<button data-digit="'+d+'">'+d+'</button>').join('')+'</div>';
   html+='<div class="res-grid"><button data-cancel-size="1">Cancel</button><button class="apply" data-apply-size="1" '+(valid?'':'disabled')+'>Apply</button></div>';
-  if(!valid)html+='<p class="trail-note">Minimum 320 × 200. Up to 4095 per side and 8.29 million pixels.</p>';
+  if(!valid)html+='<p class="trail-note">Minimum 320 × 200. Up to 4095 per side.</p>';
  }
  return html+'<p class="trail-note">Stretches only the 3D scene to fill the screen. HUD and touch controls stay at native resolution.</p>';
 }

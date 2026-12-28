@@ -15,7 +15,7 @@ GNU General Public License for more details.
 
 #include "gl_local.h"
 
-#if !XASH_GLES || !XASH_GL_STATIC
+#if !XASH_ANDROID && ( !XASH_GLES || !XASH_GL_STATIC )
 static void GL_FreeRenderTarget( gl_rendertarget_t *target )
 {
 	if( target->fbo )
@@ -450,11 +450,67 @@ void GL_PresentScreenTarget( void )
 
 #elif XASH_ANDROID
 /*
- * NanoGL and WES use the static GLES interface, which does not expose the
- * framebuffer-object functions. Render into a smaller viewport in the
- * existing window, copy its color to a texture, and upscale before entering
- * 2D mode. No Android surface or engine screen dimensions are changed.
+ * Android keeps its native window for SDL, the HUD and input. A single
+ * color texture and depth buffer are enough for the world. On an older
+ * context without render targets the smaller viewport can still be copied.
  */
+typedef struct
+{
+	void (APIENTRY *GenFramebuffers)( GLsizei, GLuint * );
+	void (APIENTRY *DeleteFramebuffers)( GLsizei, const GLuint * );
+	void (APIENTRY *BindFramebuffer)( GLenum, GLuint );
+	void (APIENTRY *GenRenderbuffers)( GLsizei, GLuint * );
+	void (APIENTRY *DeleteRenderbuffers)( GLsizei, const GLuint * );
+	void (APIENTRY *BindRenderbuffer)( GLenum, GLuint );
+	void (APIENTRY *RenderbufferStorage)( GLenum, GLenum, GLsizei, GLsizei );
+	void (APIENTRY *FramebufferRenderbuffer)( GLenum, GLenum, GLenum, GLuint );
+	void (APIENTRY *FramebufferTexture2D)( GLenum, GLenum, GLenum, GLuint, GLint );
+	GLenum (APIENTRY *CheckFramebufferStatus)( GLenum );
+} scene_api_t;
+
+static scene_api_t sceneAPI;
+static qboolean sceneBound, savedStencil;
+static GLint windowFbo;
+
+static qboolean GL_LoadSceneAPI( void )
+{
+#if XASH_GL4ES
+	// Use the wrapper's objects and bindings, not the underlying EGL names.
+#define SCENE_PROC( fn ) sceneAPI.fn = pgl##fn
+#else
+	if( !gEngfuncs.GL_GetProcAddress )
+		return false;
+#if XASH_NANOGL
+#define SCENE_SUFFIX "OES"
+	// The wrapper can advertise desktop extensions instead of the GLES
+	// driver's actual extension list. Query the active SDL context as well.
+	const char *extensions = glConfig.extensions_string;
+	if( !extensions || !strstr( extensions, "GL_OES_framebuffer_object" ))
+	{
+		const GLubyte *(APIENTRY *getString)( GLenum ) = gEngfuncs.GL_GetProcAddress( "glGetString" );
+		extensions = getString ? (const char *)getString( GL_EXTENSIONS ) : NULL;
+		if( !extensions || !strstr( extensions, "GL_OES_framebuffer_object" ))
+			return false;
+	}
+#else
+#define SCENE_SUFFIX ""
+#endif
+#define SCENE_PROC( fn ) do { sceneAPI.fn = gEngfuncs.GL_GetProcAddress( "gl" #fn SCENE_SUFFIX ); if( !sceneAPI.fn ) return false; } while( 0 )
+#endif
+	SCENE_PROC( GenFramebuffers );
+	SCENE_PROC( DeleteFramebuffers );
+	SCENE_PROC( BindFramebuffer );
+	SCENE_PROC( GenRenderbuffers );
+	SCENE_PROC( DeleteRenderbuffers );
+	SCENE_PROC( BindRenderbuffer );
+	SCENE_PROC( RenderbufferStorage );
+	SCENE_PROC( FramebufferRenderbuffer );
+	SCENE_PROC( FramebufferTexture2D );
+	SCENE_PROC( CheckFramebufferStatus );
+#undef SCENE_PROC
+#undef SCENE_SUFFIX
+	return true;
+}
 
 static void GL_GetWindowSize( int *width, int *height )
 {
@@ -469,13 +525,28 @@ static void GL_ReportSceneSize( int live )
 		gEngfuncs.Cvar_SetValue( "z0h1xx3d_scene_live", live );
 }
 
+static void GL_RestoreWindow( void )
+{
+	if( !sceneBound ) return;
+	pglFlush();
+	sceneAPI.BindFramebuffer( GL_FRAMEBUFFER, windowFbo );
+	glState.stencilEnabled = savedStencil;
+	sceneBound = false;
+}
+
+static void GL_FreeSceneBuffers( gl_rendertarget_t *scene )
+{
+	GL_RestoreWindow();
+	if( scene->fbo ) sceneAPI.DeleteFramebuffers( 1, &scene->fbo );
+	if( scene->depth ) sceneAPI.DeleteRenderbuffers( 1, &scene->depth );
+	scene->fbo = scene->depth = 0;
+}
+
 void GL_FreeRenderTargets( void )
 {
 	gl_rendertarget_t *scene = &tr.targets.scene;
-
-	if( scene->texnum )
-		GL_FreeTexture( scene->texnum );
-
+	GL_FreeSceneBuffers( scene );
+	if( scene->texnum ) GL_FreeTexture( scene->texnum );
 	memset( scene, 0, sizeof( *scene ));
 	glState.sceneTargetDrawn = false;
 }
@@ -483,168 +554,211 @@ void GL_FreeRenderTargets( void )
 void GL_GetSceneTargetSize( int *width, int *height )
 {
 	const gl_rendertarget_t *scene = &tr.targets.scene;
-	if( !scene->texnum )
-	{
-		*width = gpGlobals->width;
-		*height = gpGlobals->height;
-	}
-	else
-	{
-		*width = ( tr.rotation & 1 ) ? scene->height : scene->width;
-		*height = ( tr.rotation & 1 ) ? scene->width : scene->height;
-	}
+	*width = scene->texnum ? (( tr.rotation & 1 ) ? scene->height : scene->width ) : gpGlobals->width;
+	*height = scene->texnum ? (( tr.rotation & 1 ) ? scene->width : scene->height ) : gpGlobals->height;
 }
 
 static int GL_SceneTextureExtent( int size )
 {
-	// Power-of-two storage also works on GLES1 devices without NPOT textures.
+	if( GL_Support( GL_ARB_TEXTURE_NPOT_EXT )) return size;
 	int extent = 1;
-	while( extent < size )
-		extent <<= 1;
+	while( extent < size ) extent <<= 1;
 	return extent;
 }
 
 static void GL_ClearSceneErrors( void )
 {
-	// Do not mistake an unrelated earlier draw error for a copy/allocation error.
-	for( int i = 0; i < 16 && pglGetError() != GL_NO_ERROR; i++ )
-		;
+	for( int i = 0; i < 16 && pglGetError() != GL_NO_ERROR; i++ ) {}
+}
+
+static qboolean GL_AttachScene( gl_rendertarget_t *scene, int w, int h, qboolean stencil )
+{
+	GLint previous = 0, rb = 0;
+	pglFlush();
+	GL_ClearSceneErrors();
+	pglGetIntegerv( GL_FRAMEBUFFER_BINDING, &previous );
+	pglGetIntegerv( GL_RENDERBUFFER_BINDING, &rb );
+	if( pglGetError() != GL_NO_ERROR ) return false;
+	sceneAPI.GenFramebuffers( 1, &scene->fbo );
+	sceneAPI.GenRenderbuffers( 1, &scene->depth );
+	if( !scene->fbo || !scene->depth )
+	{
+		GL_FreeSceneBuffers( scene );
+		return false;
+	}
+	sceneAPI.BindFramebuffer( GL_FRAMEBUFFER, scene->fbo );
+	sceneAPI.FramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+		GL_TEXTURE_2D, R_GetTexture( scene->texnum )->texnum, 0 );
+	sceneAPI.BindRenderbuffer( GL_RENDERBUFFER, scene->depth );
+	sceneAPI.RenderbufferStorage( GL_RENDERBUFFER, stencil ? GL_DEPTH24_STENCIL8 : GL_DEPTH_COMPONENT16, w, h );
+	sceneAPI.FramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, scene->depth );
+	if( stencil )
+		sceneAPI.FramebufferRenderbuffer( GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, scene->depth );
+	GLenum status = sceneAPI.CheckFramebufferStatus( GL_FRAMEBUFFER );
+	sceneAPI.BindRenderbuffer( GL_RENDERBUFFER, rb );
+	sceneAPI.BindFramebuffer( GL_FRAMEBUFFER, previous );
+	if( pglGetError() != GL_NO_ERROR || status != GL_FRAMEBUFFER_COMPLETE )
+	{
+		GL_FreeSceneBuffers( scene );
+		return false;
+	}
+	return true;
+}
+
+static qboolean sceneStencil;
+static qboolean GL_CreateScene( int w, int h, qboolean tryFbo, qboolean canCopy )
+{
+	gl_rendertarget_t *scene = &tr.targets.scene;
+	int tw = GL_SceneTextureExtent( w ), th = GL_SceneTextureExtent( h );
+	if( tw > glConfig.max_2d_texture_size || th > glConfig.max_2d_texture_size )
+		return false;
+	GL_SelectTexture( XASH_TEXTURE0 );
+	GL_ClearSceneErrors();
+	scene->texnum = GL_CreateTexture( "*android_scene", tw, th, NULL, TF_NOMIPMAP|TF_CLAMP|TF_HAS_ALPHA );
+	if( !scene->texnum ) return false;
+	gl_texture_t *tex = R_GetTexture( scene->texnum );
+	GL_Bind( XASH_TEXTURE0, scene->texnum );
+	if( tex->width != tw || tex->height != th )
+	{
+		GL_FreeRenderTargets();
+		return false;
+	}
+	scene->width = w;
+	scene->height = h;
+	sceneStencil = false;
+	if( tryFbo )
+	{
+		// GL_CreateTexture may choose a sized format that an older GLES
+		// wrapper cannot allocate. Retry with the ES base format when needed.
+		if( pglGetError() != GL_NO_ERROR )
+		{
+			GL_ClearSceneErrors();
+			pglTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL );
+		}
+		if( glState.stencilEnabled && GL_AttachScene( scene, tw, th, true ))
+		{
+			sceneStencil = true;
+			return true;
+		}
+		if( GL_AttachScene( scene, tw, th, false )) return true;
+	}
+	if( canCopy )
+	{
+		// The window may lack alpha. Use an RGB copy texture in that case.
+		GL_ClearSceneErrors();
+		pglTexImage2D( GL_TEXTURE_2D, 0, GL_RGB, tw, th, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL );
+		if( pglGetError() == GL_NO_ERROR )
+		{
+			tex->format = GL_RGB;
+			return true;
+		}
+	}
+	GL_FreeRenderTargets();
+	return false;
 }
 
 void GL_CheckRenderTargets( void )
 {
-	static int lastSize = -1, lastWidth, lastHeight;
-	static float lastScale = -1.0f;
-	gl_rendertarget_t *scene = &tr.targets.scene;
+	static int lastW, lastH, lastWindowW, lastWindowH;
 	const float raw = gEngfuncs.pfnGetCvarFloat( "z0h1xx3d_scene_size" );
 	const int size = raw >= 0 && raw <= 16777215 ? (int)raw : 0;
-	const float scale = bound( 0.1f, r_scene_scale.value, 8.0f );
 	int width, height, w, h;
-
-	GL_GetWindowSize( &width, &height );
-	if( size != lastSize || width != lastWidth || height != lastHeight ||
-		scale != lastScale )
-	{
-		tr.targets.failed = false;
-		lastSize = size;
-		lastWidth = width;
-		lastHeight = height;
-		lastScale = scale;
-	}
-	ClearBits( r_scene_scale.flags, FCVAR_CHANGED );
+	GL_RestoreWindow();
 	glState.sceneTargetDrawn = false;
-
-	if( size == 1 )
+	GL_GetWindowSize( &width, &height );
+	if( width <= 0 || height <= 0 ) return;
+	float scale = size ? 1.0f : bound( 0.1f, r_scene_scale.value, 8.0f );
+	ClearBits( r_scene_scale.flags, FCVAR_CHANGED );
+	w = size > 1 ? (( tr.rotation & 1 ) ? size & 4095 : size >> 12 ) : Q_rint( width * scale );
+	h = size > 1 ? (( tr.rotation & 1 ) ? size >> 12 : size & 4095 ) : Q_rint( height * scale );
+	if( (w == width && h == height) || w <= 0 || h <= 0 )
 	{
-		w = width;
-		h = height;
-	}
-	else if( size > 1 )
-	{
-		int logicalWidth = size >> 12, logicalHeight = size & 4095;
-		w = ( tr.rotation & 1 ) ? logicalHeight : logicalWidth;
-		h = ( tr.rotation & 1 ) ? logicalWidth : logicalHeight;
-	}
-	else
-	{
-		w = Q_max( 1, Q_rint( width * scale ));
-		h = Q_max( 1, Q_rint( height * scale ));
-	}
-
-	if( w == width && h == height )
-	{
-		GL_FreeRenderTargets();
+		if( tr.targets.scene.texnum ) GL_FreeRenderTargets();
+		lastW = 0;
+		tr.targets.failed = false;
 		GL_ReportSceneSize( 1 );
 		return;
 	}
-
-	// This fallback can only copy a rectangle contained inside the backbuffer.
-	// A larger scene needs an FBO-capable renderer. Never resize the window.
-	if( w <= 0 || h <= 0 || w > width || h > height || w >= 4096 || h >= 4096 ||
-		( size > 1 && ( w*h > 3840*2160 || (size>>12) < 320 || (size&4095) < 200 )))
+	if( lastW != w || lastH != h || lastWindowW != width || lastWindowH != height ||
+		( !tr.targets.scene.texnum && !tr.targets.failed ))
 	{
 		GL_FreeRenderTargets();
+		lastW = w; lastH = h; lastWindowW = width; lastWindowH = height;
+		const qboolean hasFbo = GL_LoadSceneAPI();
+		// Try the exact request first, including supersampling. If memory or
+		// old hardware prevents it, keep the requested aspect and scale down.
+		float factor = 1.0f;
+		int maxSize = Q_min( 4095, glConfig.max_2d_texture_size );
+		if( w > maxSize ) factor = Q_min( factor, (float)maxSize / w );
+		if( h > maxSize ) factor = Q_min( factor, (float)maxSize / h );
+		if( !hasFbo )
+		{
+			factor = Q_min( factor, (float)width / w );
+			factor = Q_min( factor, (float)height / h );
+		}
+		tr.targets.failed = true;
+		for( int pass = 0; pass < 6; pass++ )
+		{
+			int sw = Q_max( 1, Q_rint( w * factor ));
+			int sh = Q_max( 1, Q_rint( h * factor ));
+			if( GL_CreateScene( sw, sh, hasFbo, sw <= width && sh <= height ))
+			{
+				tr.targets.failed = false;
+				break;
+			}
+			factor = Q_min( factor * 0.75f, Q_min( (float)width / w, (float)height / h ));
+		}
+	}
+	if( !tr.targets.scene.texnum )
+	{
 		GL_ReportSceneSize( -2 );
 		return;
 	}
-
-	const int texWidth = GL_SceneTextureExtent( w );
-	const int texHeight = GL_SceneTextureExtent( h );
-	if( texWidth > glConfig.max_2d_texture_size || texHeight > glConfig.max_2d_texture_size ||
-		tr.targets.failed )
-	{
-		GL_FreeRenderTargets();
-		GL_ReportSceneSize( -2 );
-		return;
-	}
-
-	if( !scene->texnum || scene->width != w || scene->height != h )
-	{
-		GL_FreeRenderTargets();
-		GL_SelectTexture( XASH_TEXTURE0 );
-		GL_ClearSceneErrors();
-		scene->texnum = GL_CreateTexture( "*scene_copy", texWidth, texHeight,
-			NULL, TF_NOMIPMAP|TF_CLAMP );
-
-		// Allocate with an unsized GLES-compatible RGB format. RGB also works
-		// on devices whose default EGL color surface has no alpha channel.
-		if( scene->texnum )
-		{
-			gl_texture_t *tex = R_GetTexture( scene->texnum );
-			GL_Bind( XASH_TEXTURE0, scene->texnum );
-			GL_ClearSceneErrors();
-			pglTexImage2D( GL_TEXTURE_2D, 0, GL_RGB, texWidth, texHeight, 0,
-				GL_RGB, GL_UNSIGNED_BYTE, NULL );
-			tex->format = GL_RGB;
-			tex->width = texWidth;
-			tex->height = texHeight;
-		}
-		if( !scene->texnum || pglGetError() != GL_NO_ERROR )
-		{
-			GL_FreeRenderTargets();
-			tr.targets.failed = true;
-			GL_ReportSceneSize( -2 );
-			return;
-		}
-
-		scene->width = w;
-		scene->height = h;
-	}
-
 	GL_GetSceneTargetSize( &w, &h );
-	GL_ReportSceneSize( w*4096+h );
+	GL_ReportSceneSize( w * 4096 + h );
 }
 
 void GL_BindSceneTarget( void )
 {
-	// There is no offscreen framebuffer to bind.
-	glState.sceneTargetDrawn = tr.targets.scene.texnum != 0;
+	gl_rendertarget_t *scene = &tr.targets.scene;
+	if( scene->fbo && !sceneBound )
+	{
+		pglFlush();
+		pglGetIntegerv( GL_FRAMEBUFFER_BINDING, &windowFbo );
+		sceneAPI.BindFramebuffer( GL_FRAMEBUFFER, scene->fbo );
+		savedStencil = glState.stencilEnabled;
+		glState.stencilEnabled = sceneStencil;
+		sceneBound = true;
+	}
+	glState.sceneTargetDrawn = scene->texnum != 0;
 }
 
 void GL_BindWindowTarget( void )
 {
+	GL_RestoreWindow();
 	glState.sceneTargetDrawn = false;
 }
 
 void GL_BindScreenTarget( void )
 {
 	const gl_rendertarget_t *scene = &tr.targets.scene;
-	if( !scene->texnum || !glState.sceneTargetDrawn )
-		return;
-
+	if( !scene->texnum || !glState.sceneTargetDrawn ) return;
 	glState.sceneTargetDrawn = false;
+	GL_RestoreWindow();
 	GL_CleanupAllTextureUnits();
 	GL_Bind( XASH_TEXTURE0, scene->texnum );
-	GL_ClearSceneErrors();
-	pglCopyTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, tr.offset_x, tr.offset_y,
-		scene->width, scene->height );
-
-	if( pglGetError() != GL_NO_ERROR )
+	if( !scene->fbo )
 	{
-		GL_FreeRenderTargets();
-		tr.targets.failed = true;
-		GL_ReportSceneSize( -2 );
-		return;
+		GL_ClearSceneErrors();
+		pglCopyTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, tr.offset_x, tr.offset_y,
+			scene->width, scene->height );
+		if( pglGetError() != GL_NO_ERROR )
+		{
+			GL_FreeRenderTargets();
+			tr.targets.failed = true;
+			GL_ReportSceneSize( -2 );
+			return;
+		}
 	}
 
 	int w, h;
@@ -690,7 +804,7 @@ void GL_BindScreenTarget( void )
 
 void GL_PresentScreenTarget( void )
 {
-	// The scene was already upscaled before any HUD/menu/touch drawing.
+	GL_RestoreWindow();
 }
 
 #endif // !XASH_GLES || !XASH_GL_STATIC || XASH_ANDROID

@@ -559,7 +559,7 @@ void R_SetupGL( qboolean set_gl_state )
 	{
 		int scene_width, scene_height;
 
-#if XASH_ANDROID && XASH_GLES && XASH_GL_STATIC
+#if XASH_ANDROID
 		// Only the game world uses the reduced backbuffer viewport.
 		// Menu model previews are part of the native-resolution interface.
 		if( !FBitSet( RI.rvp.flags, RF_DRAW_WORLD ))
@@ -585,6 +585,9 @@ void R_SetupGL( qboolean set_gl_state )
 		int ox = GL_RenderTargetsActive() ? 0 : tr.offset_x;
 		int oy = GL_RenderTargetsActive() ? 0 : tr.offset_y;
 
+#if XASH_ANDROID
+		if( tr.targets.scene.fbo && glState.sceneTargetDrawn ) ox = oy = 0;
+#endif
 		if( tr.rotation & 1 )
 			pglViewport( ox + y2, oy + x, y - y2, x2 - x );
 		else pglViewport( ox + x, oy + y2, x2 - x, y - y2 );

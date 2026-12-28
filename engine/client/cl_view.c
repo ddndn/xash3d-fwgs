@@ -307,12 +307,22 @@ static void V_GetRefParams( ref_params_t *fd, ref_viewpass_t *rvp )
 	// calc FOV
 	rvp->fov_x = bound( 10.0f, cl.local.scr_fov, 150.0f ); // this is a final fov value
 
-	// first we need to compute FOV and other things that needs for frustum properly work
-	rvp->fov_y = V_CalcFov( &rvp->fov_x, clgame.viewport[2], clgame.viewport[3] );
-
-	// adjust FOV for widescreen
-	if( refState.wideScreen && r_adjust_fov.value )
-		V_AdjustFov( &rvp->fov_x, &rvp->fov_y, clgame.viewport[2], clgame.viewport[3], false );
+	// Project the world at the selected aspect before stretching it. The
+	// viewport itself remains in screen coordinates for the client and HUD.
+	float viewWidth = clgame.viewport[2], viewHeight = clgame.viewport[3];
+	qboolean wide = refState.wideScreen;
+#if XASH_ANDROID
+	int live = (int)Cvar_VariableValue( "z0h1xx3d_scene_live" );
+	if( live > 1 && (live >> 12) && (live & 4095) && refState.width > 0 && refState.height > 0 )
+	{
+		viewWidth *= (float)(live >> 12) / refState.width;
+		viewHeight *= (float)(live & 4095) / refState.height;
+		wide = viewWidth * 3 != viewHeight * 4 && viewWidth * 4 != viewHeight * 5;
+	}
+#endif
+	rvp->fov_y = V_CalcFov( &rvp->fov_x, viewWidth, viewHeight );
+	if( wide && r_adjust_fov.value )
+		V_AdjustFov( &rvp->fov_x, &rvp->fov_y, viewWidth, viewHeight, false );
 
 	rvp->flags = 0;
 
