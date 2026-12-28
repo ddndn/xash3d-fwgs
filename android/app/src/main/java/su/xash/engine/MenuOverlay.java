@@ -57,6 +57,7 @@ final class MenuOverlay {
     private volatile int preview;
     private int action, failures, generation;
     private final Runnable nextCapture = this::capture;
+    private int lastSuffix = -1;
     private long lastId;
     private int lastAccent;
     private float downX, downY, startX, startY;
@@ -337,9 +338,11 @@ final class MenuOverlay {
                     edits[key]=value;
             }
         }
-        @JavascriptInterface public void idAction(int choice) {
+        @JavascriptInterface public boolean idAction(int choice) {
             synchronized(MenuOverlay.this) {
-                if(opened && (choice==1 || choice==2)) action=choice;
+                if (!opened || destroyed || action != 0 || (choice != 1 && choice != 2)) return false;
+                action = choice;
+                return true;
             }
         }
         @JavascriptInterface public void close(int mode) { ui.post(() -> hidePanel(mode)); }
@@ -369,8 +372,10 @@ final class MenuOverlay {
 
     synchronized float[] exchange(float[] values,long id,boolean active) {
         int n=edits.length;
-        if(!ready || destroyed || values.length!=n+3) return null;
-        if(playing!=active || id!=lastId) refresh=true;
+        if(!ready || destroyed || values.length!=n+5) return null;
+        final int suffix = (int)values[n+3], keyResult = (int)values[n+4];
+        if(playing!=active || id!=lastId || suffix!=lastSuffix || keyResult!=0) refresh=true;
+        lastSuffix = suffix;
         playing=active; lastId=id;
         if(!active && preview!=0) {
             if(preview==2) ui.post(() -> hidePanel(0));
@@ -391,7 +396,7 @@ final class MenuOverlay {
             refresh=false;
             String snapshot=Arrays.toString(Arrays.copyOf(values,n));
             String steam=id==0?"Unavailable":new java.math.BigInteger(Long.toHexString(id),16).toString();
-            ui.post(() -> send("receive("+snapshot+",'"+steam+"',"+active+","+(Build.VERSION.SDK_INT>=26)+")"));
+            ui.post(() -> send("receive("+snapshot+",'"+steam+"',"+active+","+(Build.VERSION.SDK_INT>=26)+","+suffix+","+keyResult+")"));
         }
         if(action!=0) refresh=true;
         action=0;

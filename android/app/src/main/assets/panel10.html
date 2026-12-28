@@ -121,6 +121,12 @@ input[type=range]{touch-action:pan-y}
 .nav svg{margin-right:11px}header>span,header>b,footer i,.chk input,.rg button:first-child,.actions button:first-child{margin-right:8px}
 .rg button:last-child,header>b{margin-left:8px}
 }
+.id-panel{display:grid;gap:6px;color:#aaa;font-size:12px}
+.id-panel strong{font-size:14px;color:#fafafa;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.id-panel #local-key{color:var(--a)}
+.id-panel .actions button{height:42px;font-size:14px;font-weight:700;touch-action:manipulation}
+.id-panel .actions button:active{background:#333}
+.id-panel #key-status{min-height:17px;color:#ddd}
 </style>
 </head>
 <body>
@@ -147,6 +153,7 @@ Visuals:['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12
  'World':[t('chams','Glowing chams'),t('shade','Shaded models'),t('wep','Weapon / C4 / VIP',true),t('circ','FOV circles',true)]}],
 Movement:['<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>',{'Movement':[t('bhop','Bunny hop'),t('third','Third person')]}],
 Misc:['<path d="M5 12h.01M12 12h.01M19 12h.01"/>',{
+ 'Local Steam ID':[{t:'b'}],
  'Weapon':[t('recoil','No recoil'),r('scale','Recoil scale',100,0,200,'%','recoil'),t('spread','No spread (predicted)')],
  'Triggerbot':[t('trig','Enable triggerbot'),s('tb','Trigger bone',bone),r('rep','Interval',120,40,500,'ms','trig')],
  'Effects':[t('flash','No flash'),t('smoke','No smoke')]}],
@@ -159,7 +166,13 @@ function row(o){
   const status=!playing?'Join a round to preview your player.':!canCopy?'Open Third person to preview your player.':failed?'Live preview unavailable. Try Third person.':'Starting live preview…';
   return `<div id="stage"><span class="state">${status}</span><img id="live" alt="Live player preview"></div><div class="actions"><button class="btn ${inline?'on':''}" data-live="card" ${playing&&canCopy?'':'disabled'}>${failed?'Retry live':'Live'}</button><button class="btn" data-live="full" ${playing?'':'disabled'}>Third person</button></div><div id="note">${playing&&!S.esp?'Enable ESP to show the overlay.':inline?'Live · your player':''}</div>`;
  }
- if(o.t=='b')return `<div class="field">${S.steam}<div class="rg" style="margin-top:6px"><button class="btn" style="width:auto;font-size:13px" data-id="r">Random</button><button class="btn" style="width:auto;font-size:13px" data-id="c">Clear</button></div></div>`;
+ if(o.t=='b')return `<div class="id-panel">
+  <span>Session Steam ID</span><strong id="session-id">${S.steam}</strong>
+  <span>Local setting</span><strong id="local-key">${keyLabel}</strong>
+  <div class="actions"><button class="btn on" data-id="r" ${waiting?'disabled':''}>Random</button><button class="btn" data-id="c" ${waiting?'disabled':''}>Clear</button></div>
+  <span id="key-status" role="status">${keyStatus}</span>
+  <span>These buttons only change the local setting. Your active Steam ID stays the same.</span>
+ </div>`;
  if(o.need&&!S[o.need])return '';
  if(o.t=='t')return `<label class="chk"><input type="checkbox" class="sw" data-k="${o.k}" ${S[o.k]?'checked':''}>${o.l}</label>`;
  if(o.t=='s')return `<div class="field">${o.l}<div class="dd" data-k="${o.k}"><button class="dd-btn" data-dd="1" aria-expanded="false"><span>${S[o.k]}</span><i class="arr"></i></button><div class="dd-list"><div>${o.o.map(v=>`<button class="opt ${S[o.k]==v?'on':''}" data-val="${v}">${v}</button>`).join('')}</div></div></div></div>`;
@@ -168,7 +181,26 @@ function row(o){
 let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
 const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade"];
 const controls=[];Object.values(tabs).forEach(t=>Object.values(t[1]).forEach(rows=>controls.push(...rows)));
-function receive(values,steam,active,copy){
+let waiting=false,keyTimer=0,keyLabel='Loading…',keyStatus='';
+function keyDone(message){
+ clearTimeout(keyTimer);waiting=false;keyStatus=message;
+ if($('key-status'))$('key-status').textContent=message;
+ document.querySelectorAll('[data-id]').forEach(b=>b.disabled=false);
+}
+function requestKey(choice){
+ if(waiting)return;
+ waiting=true;
+ keyStatus=choice===1?'Generating…':'Clearing…';
+ $('key-status').textContent=keyStatus;
+ document.querySelectorAll('[data-id]').forEach(b=>b.disabled=true);
+ keyTimer=setTimeout(()=>keyDone('No engine response. Try again.'),2500);
+ try{
+  if(!host||!host.idAction(choice))keyDone('Menu busy. Try again.');
+ }catch(e){keyDone('Engine connection unavailable.')}
+}
+function receive(values,steam,active,copy,suffix=-1,result=0){
+ keyLabel=suffix===-1?'Automatic':suffix<0?'Custom':'Custom · …'+('0000'+suffix.toString(16)).slice(-4);
+ if(result)keyDone(['','New local key generated.','Local setting cleared.','Already automatic.','Local setting unchanged.'][result]||'Unknown result.');
  playing=active;canCopy=copy;S.steam=steam;
  if(!active){stopLive();failed=false;}
  for(const o of controls){
@@ -195,7 +227,7 @@ function stopLive(){
  inline=false;lastFrame='';
 }
 function previewFailed(){failed=true;stopLive();render()}
-function resetPreview(){playing=false;failed=false;stopLive();render();fit()}
+function resetPreview(){keyDone('');playing=false;failed=false;stopLive();render();fit()}
 function sync(){
  document.documentElement.style.setProperty('--a',{Red:'#ff2e43',Blue:'#00a8ff',Purple:'#a06bff',Green:'#2fe08a'}[S.color]);
 }
@@ -250,7 +282,7 @@ document.onclick=e=>{
  else if(d.part){part=d.part;O[part]=true;render();$('c-'+part).scrollIntoView({block:'nearest'})}
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
  else if(d.card){O[d.card]=O[d.card]===false;render()}
- else if(d.id){host&&host.idAction(d.id=='r'?1:2)}
+ else if(d.id){requestKey(d.id=='r'?1:2)}
  else if(b.id=='x'&&host){playing=false;stopLive();host.close(0)}
  else if(!host)vis(b.id=='open');
 };

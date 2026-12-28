@@ -180,21 +180,27 @@ rebash_kz_bhop_notouch = Cvar_Get( "rebash_kz_bhop_notouch", "0", 0, "notouch mo
 done = true;
 }
 
-// team from player model name: 1 = CT, 2 = T, 0 = unknown
+// Only report the result of the local setting. The connected ID is a separate value.
+enum { KEY_IDLE, KEY_GENERATED, KEY_CLEARED, KEY_AUTOMATIC, KEY_UNCHANGED };
+static int menuKeyResult;
+
 static void Cheat_RandomSteamId( void )
 {
-	char buf[64];
-	Q_snprintf( buf, sizeof( buf ), "%08x%08x%08x%08x",
-		COM_RandomLong( 0, 0x7FFFFFFF ),
-		COM_RandomLong( 0, 0x7FFFFFFF ),
-		COM_RandomLong( 0, 0x7FFFFFFF ),
-		COM_RandomLong( 0, 0x7FFFFFFF ));
+	char buf[33];
+	// COM_RandomLong computes high - low + 1 as a signed int.
+	for( int i = 0; i < 4; ++i )
+		Q_snprintf( buf + 8*i, 9, "%08x", (unsigned)COM_RandomLong( 0, 0x7FFFFFFE ) );
+
+	const qboolean changed = Q_strcmp( z0h1xx3d_steam_id.string, buf ) != 0;
 	Cvar_DirectSet( &z0h1xx3d_steam_id, buf );
+	menuKeyResult = changed && !Q_strcmp( z0h1xx3d_steam_id.string, buf ) ? KEY_GENERATED : KEY_UNCHANGED;
 }
 
 static void Cheat_ClearSteamId( void )
 {
+	const qboolean configured = z0h1xx3d_steam_id.string[0] != 0;
 	Cvar_DirectSet( &z0h1xx3d_steam_id, "" );
+	menuKeyResult = z0h1xx3d_steam_id.string[0] ? KEY_UNCHANGED : (configured ? KEY_CLEARED : KEY_AUTOMATIC);
 }
 
 static qboolean overlayAvailable, overlayOpen;
@@ -254,14 +260,32 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_chams_shade, 0, 1 },
 	};
 	enum { N = sizeof(map)/sizeof(map[0]) };
-	float data[N+3];
+	float data[N+5];
 	uint64_t id = 0;
 	const int active = cls.state == ca_active && !cls.spectator && cl.local.health > 0 && !cl.intermission;
 	if( cls.state == ca_active && COM_IsGoldSrcProtocol(cls.net_protocol) )
 		for(int i=0;i<8;i++) id |= ((uint64_t)cls.steamid[i]) << (8*i);
 	for(int i=0;i<N;i++) data[i] = map[i].var->value;
 	data[N] = data[N+1] = data[N+2] = 0;
-	overlayAvailable = Android_MenuExchange(data,N+3,id,active) != 0;
+	// Send only a masked suffix for the settings display, never the full key.
+	const char *local = z0h1xx3d_steam_id.string;
+	int suffix = *local ? -2 : -1;
+	if( Q_strlen( local ) == 32 )
+	{
+		suffix = 0;
+		for( int i = 28; i < 32; ++i )
+		{
+			const char c = local[i];
+			if( c >= '0' && c <= '9' ) suffix = suffix * 16 + c - '0';
+			else if( c >= 'a' && c <= 'f' ) suffix = suffix * 16 + c - 'a' + 10;
+			else if( c >= 'A' && c <= 'F' ) suffix = suffix * 16 + c - 'A' + 10;
+			else { suffix = -2; break; }
+		}
+	}
+	data[N+3] = suffix;
+	data[N+4] = menuKeyResult;
+	overlayAvailable = Android_MenuExchange(data,N+5,id,active) != 0;
+	menuKeyResult = KEY_IDLE;
 	overlayOpen = overlayAvailable && data[N] == 1;
 	int preview = overlayAvailable && active && data[N+1] == 1;
 	if( z0h1xx3d_preview.value != preview ) Cvar_SetValue("z0h1xx3d_preview",preview);
