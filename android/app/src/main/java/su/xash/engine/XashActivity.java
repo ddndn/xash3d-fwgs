@@ -1,7 +1,12 @@
 package su.xash.engine;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Matrix;
+import android.view.MotionEvent;
+import android.view.ViewGroup;
+import android.widget.RelativeLayout;
 import android.content.pm.ActivityInfo;
 import android.content.res.AssetManager;
 import android.os.Build;
@@ -15,6 +20,7 @@ import android.view.DisplayCutout;
 import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import su.xash.engine.util.CrashReports;
 import su.xash.engine.util.Prefs;
@@ -34,6 +40,37 @@ public class XashActivity extends SDLActivity {
 	private volatile float[] mWindowInsets = new float[4];
 	private String mPackageName;
 	private static final String TAG = "XashActivity";
+
+	@Override
+	protected SDLSurface createSDLSurface(Context context) {
+		// SDL adds this view to a RelativeLayout. Its default WRAP_CONTENT
+		// lets setFixedSize shrink the view to the buffer's top-left rectangle.
+		// Keep the view full size and let Android stretch the buffer to both edges.
+		SDLSurface game = new SDLSurface(context) {
+			private final Matrix toBuffer = new Matrix();
+
+			@Override
+			public boolean onTouch(View view, MotionEvent event) {
+				// SDL2 normalizes by mWidth/mHeight from surfaceChanged. Android
+				// delivers touches in view pixels. Transform all fingers together.
+				int w = getWidth(), h = getHeight();
+				if (w <= 0 || h <= 0 || mWidth <= 0 || mHeight <= 0 ||
+					(mWidth == w && mHeight == h))
+					return super.onTouch(view, event);
+				MotionEvent scaled = MotionEvent.obtain(event);
+				try {
+					toBuffer.setScale(mWidth / (float) w, mHeight / (float) h);
+					scaled.transform(toBuffer);
+					return super.onTouch(view, scaled);
+				} finally {
+					scaled.recycle();
+				}
+			}
+		};
+		game.setLayoutParams(new RelativeLayout.LayoutParams(
+			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+		return game;
+	}
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {

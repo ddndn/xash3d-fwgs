@@ -289,10 +289,11 @@ const modes=[[800,600],[960,540],[1024,768],[1280,720],[1600,900],[1920,1080]];
 let nativeWidth=0,nativeHeight=0,liveSize=0,axis=0,draft=null,replaceDigit=true;
 const sizeText=(w,h)=>w+' × '+h;
 const sceneDims=code=>code>1?[code>>12,code&4095]:[nativeWidth,nativeHeight];
-let fullSurface=false;
-function setResolution(w,h,live,full=false){
+let fullSurface=true;
+function setResolution(w,h,live,full=true){
  fullSurface=full;
  nativeWidth=w;nativeHeight=h;liveSize=live;
+ if(live===-2)S.resolution=1;
  if($('res-content'))$('res-content').innerHTML=resolutionPanel();
 }
 function resolutionPanel(){
@@ -317,7 +318,7 @@ function resolutionPanel(){
   if(!valid&&fullSurface&&+draft[0]<+draft[1])html+='<p class="trail-note">Use a landscape size for this renderer.</p>';
   else if(!valid)html+='<p class="trail-note">Minimum 320 × 200. Up to 4095 per side and 8.29 million pixels.</p>';
  }
- return html+'<p class="trail-note">'+(fullSurface?'This renderer scales the whole game, including the HUD.':'Changes the 3D scene only. HUD and touch controls stay at native resolution.')+'</p>';
+ return html+'<p class="trail-note">'+(fullSurface?'Stretches the whole game and HUD to fill your screen. Choose Native to reset.':'Changes the 3D scene only. HUD and touch controls stay at native resolution.')+'</p>';
 }
 function handleSize(d){
  if(d.res || d.applySize){

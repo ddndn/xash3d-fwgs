@@ -284,7 +284,13 @@ void GL_CheckRenderTargets( void )
 {
 	const float raw = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_scene_size");
 	const int size = raw>=0 && raw<=16777215 ? (int)raw : 0;
+#if XASH_ANDROID
+	// SDL changes the full game buffer on Android, including menu and HUD.
+	// Avoid allocating an extra scene target during an asynchronous surface resize.
+	GL_UpdateRenderTargets(size ? 1 : 0);
+#else
 	GL_UpdateRenderTargets(size);
+#endif
 	// Report what was actually allocated. Leave the HUD and touch space native.
 	int w,h;
 	GL_GetSceneTargetSize(&w,&h);

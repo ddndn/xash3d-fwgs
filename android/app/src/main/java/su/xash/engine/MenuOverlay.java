@@ -3,7 +3,6 @@ package su.xash.engine;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Bitmap;
-import android.graphics.Matrix;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.content.SharedPreferences;
@@ -60,7 +59,6 @@ final class MenuOverlay {
     private int lastWidth=-1, lastHeight=-1, lastScene=-1, requestedSurface=0;
     private int surfaceTicket;
     private boolean fixedSurface;
-    private final Matrix inputScale = new Matrix();
     private int lastInterp=-1, lastRate=-1, lastLC=-1, lastNoInterp=-1;
     private boolean opened, playing, refresh = true;
     private volatile boolean destroyed, ready;
@@ -84,6 +82,9 @@ final class MenuOverlay {
     MenuOverlay(Activity owner, SurfaceView game) throws Exception {
         activity = owner;
         surface = game;
+        surface.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if(r-l!=or-ol || b-t!=ob-ot) reportSize();
+        });
         Arrays.fill(edits, -1f);
         String html;
         try (InputStream in = owner.getAssets().open("panel10.html");
@@ -382,66 +383,49 @@ final class MenuOverlay {
         if(!destroyed && opened) panel.evaluateJavascript(js,null);
     }
 
-    // NanoGL has no separate scene buffer. SDL2 normalizes touch coordinates
-    // against the buffer size, while Android delivers events in view pixels.
-    private boolean forwardSurfaceTouch(View view,MotionEvent event) {
-        View.OnTouchListener sdl=(View.OnTouchListener)surface;
-        Rect frameRect=surface.getHolder().getSurfaceFrame();
-        int w=view.getWidth(),h=view.getHeight();
-        if(w<=0||h<=0||frameRect.isEmpty()||(frameRect.width()==w&&frameRect.height()==h))
-            return sdl.onTouch(view,event);
-        MotionEvent scaled=MotionEvent.obtain(event);
-        try {
-            inputScale.setScale(frameRect.width()/(float)w,frameRect.height()/(float)h);
-            scaled.transform(inputScale);
-            return sdl.onTouch(view,scaled);
-        } finally { scaled.recycle(); }
-    }
-
+    // The Android surface owns the resolution on all renderers. The WebView
+    // and launcher live in separate windows and keep their display coordinates.
     private void applySurfaceSize(int code) {
         if(destroyed) return;
         final int serial=++surfaceTicket;
-        if(code<=1) {
-            if(fixedSurface) {
-                surface.getHolder().setSizeFromLayout();
-                if(surface instanceof View.OnTouchListener)
-                    surface.setOnTouchListener((View.OnTouchListener)surface);
-                fixedSurface=false;
-            }
-            return;
-        }
         final int w=code>>12,h=code&4095;
-        if(w<320||h<200||w<h||w*h>8294400) {
-            applySurfaceSize(1);
+        if(code<=1 || w<320 || h<200 || w<h || w*h>8294400) {
+            if(fixedSurface) surface.getHolder().setSizeFromLayout();
+            fixedSurface=false;
+            if(code>1) sizeFailed();
             return;
         }
         try {
             fixedSurface=true;
-            if(surface instanceof View.OnTouchListener)
-                surface.setOnTouchListener(this::forwardSurfaceTouch);
             surface.getHolder().setFixedSize(w,h);
             ui.postDelayed(() -> {
-                if(destroyed||serial!=surfaceTicket) return;
-                Rect r=surface.getHolder().getSurfaceFrame();
-                if(r.width()!=w||r.height()!=h) applySurfaceSize(1);
+                if(destroyed || serial!=surfaceTicket) return;
+                Rect frame=surface.getHolder().getSurfaceFrame();
+                if(frame.width()!=w || frame.height()!=h) sizeFailed();
+                else reportSize();
             },2200);
         } catch(RuntimeException ex) {
             Log.w("MenuOverlay","Surface resize unavailable",ex);
-            applySurfaceSize(1);
+            sizeFailed();
         }
     }
 
-    private void reportSize(int width,int height,int scene) {
-        if(destroyed||!opened) return;
-        boolean full=scene==-3||scene==-1;
-        if(full) {
-            int w=surface.getWidth(),h=surface.getHeight();
-            if(w>0&&h>0) {
-                scene=width==w&&height==h ? 1 : (width<<12)|height;
-                width=w; height=h;
-            }
+    private void sizeFailed() {
+        // Do not persist a mode that could not be allocated.
+        applySurfaceSize(1);
+        synchronized(this) {
+            if(edits[64]<0) edits[64]=1;
         }
-        send("setResolution("+width+","+height+","+scene+","+full+")");
+        send("setResolution("+surface.getWidth()+","+surface.getHeight()+",-2,true)");
+    }
+
+    private void reportSize() {
+        if(destroyed || !opened) return;
+        int w=surface.getWidth(), h=surface.getHeight();
+        Rect frame=surface.getHolder().getSurfaceFrame();
+        if(w<=0 || h<=0 || frame.isEmpty()) return;
+        int actual=frame.width()==w && frame.height()==h ? 1 : (frame.width()<<12)|frame.height();
+        send("setResolution("+w+","+h+","+actual+",true)");
     }
 
     synchronized float[] exchange(float[] values,long id,boolean active) {
@@ -450,14 +434,14 @@ final class MenuOverlay {
         final int timing = labelOffset + playerLabel.length;
         if(!ready || destroyed || values.length != timing+7) return null;
         int width=(int)values[timing+4],height=(int)values[timing+5],scene=(int)values[timing+6];
-        int request=(scene==-3||scene==-1) ? (int)(edits[64]>=0 ? edits[64] : values[64]) : 0;
+        int request=(int)(edits[64]>=0 ? edits[64] : values[64]);
         if(request!=requestedSurface) {
             requestedSurface=request;
             ui.post(() -> applySurfaceSize(request));
         }
         if(opened && (refresh || width!=lastWidth || height!=lastHeight || scene!=lastScene)) {
             lastWidth=width; lastHeight=height; lastScene=scene;
-            ui.post(() -> reportSize(width,height,scene));
+            ui.post(this::reportSize);
         }
         if(opened) {
             int ms=Math.round(values[timing]*1000f);
