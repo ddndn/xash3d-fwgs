@@ -26,7 +26,10 @@ header b{color:var(--a);font-weight:500}#x{margin-left:auto;font-size:22px}
 .sub{padding:5px 0 5px 40px;color:#777}.sub.on{color:var(--a)}
 svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 footer{display:flex;align-items:center;gap:9px;padding:9px 15px;border-top:1px solid #222}
-footer i{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--a),#333)}
+#player-name{min-width:0;white-space:pre;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;touch-action:pan-x;line-height:22px}
+#player-name::-webkit-scrollbar{display:none}
+#player-name .dark{ text-shadow:0 0 2px #fff,0 0 3px #ffffff99 }
+footer i{flex:none;width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--a),#333)}
 #page{flex:1;overflow-y:scroll;padding:15px}
 #page::-webkit-scrollbar{width:4px}#page::-webkit-scrollbar-thumb{background:var(--a)}
 #cols{columns:2;column-gap:10px}
@@ -131,12 +134,40 @@ input[type=range]{touch-action:pan-y}
 </head>
 <body>
 <div id="wrap">
- <aside><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12zM9 12h6"/></svg></div><div id="nav"></div><footer><i></i>Player</footer></aside>
+ <aside><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12zM9 12h6"/></svg></div><div id="nav"></div><footer><i aria-hidden="true"></i><span id="player-name" dir="auto">Player</span></footer></aside>
  <main><header><span id="title"></span>›<b id="crumb"></b><button id="x" aria-label="Close">×</button></header><div id="page"><div id="cols"></div></div></main>
 </div>
 <button id="open">Open menu</button>
 <script>
 const $=id=>document.getElementById(id),S={},O={};
+function setPlayerLabel(data){
+ const label=$('player-name'),bytes=data.slice(8);
+ const zero=bytes.indexOf(0);
+ if(zero>=0)bytes.length=zero;
+ let name;
+ if(window.TextDecoder)name=new TextDecoder().decode(new Uint8Array(bytes));
+ else{
+  try{name=decodeURIComponent(bytes.map(v=>'%'+('0'+v.toString(16)).slice(-2)).join(''))}
+  catch(e){name=String.fromCharCode(...bytes)}
+ }
+ const parts=name.replace(/[\x00-\x1f\x7f]/g,' ').split(/\^([0-9])/);
+ label.textContent='';
+ for(let i=0;i<parts.length;i+=2){
+  if(!parts[i])continue;
+  const span=document.createElement('span');
+  span.textContent=parts[i];
+  if(i){
+   // Xash ColorIndex maps ^8 and ^9 back to palette slots 0 and 1.
+   const idx=Number(parts[i-1])&7;
+   span.style.color='#'+('000000'+data[idx].toString(16)).slice(-6);
+   if(idx===0||idx===4)span.className='dark';
+  }
+  label.appendChild(span);
+ }
+ if(!label.textContent.trim())label.textContent='Player';
+ label.title=label.textContent;
+ label.scrollLeft=0;
+}
 const t=(k,l,v=false)=>(S[k]=v,{k,l,t:'t'});
 const r=(k,l,v,min,max,u,need)=>(S[k]=v,{k,l,min,max,u,need,t:'r'});
 const s=(k,l,o)=>(S[k]=o[0],{k,l,o,t:'s'});

@@ -206,6 +206,28 @@ static void Cheat_ClearSteamId( void )
 static qboolean overlayAvailable, overlayOpen;
 #if XASH_ANDROID && XASH_SDL
 int Android_MenuExchange( float *data, int count, uint64_t id, int active );
+// Append the engine palette and UTF-8 name after the existing menu fields.
+// RGB24 integers fit exactly in the float bridge.
+enum { LABEL_COLORS = 8, LABEL_BYTES = 64 };
+static void Menu_PlayerLabel( float *out )
+{
+	const char *nick = NULL;
+	if( cls.state == ca_active && cl.playernum >= 0 && cl.playernum < cl.maxclients &&
+		cl.playernum < MAX_CLIENTS )
+		nick = cl.players[cl.playernum].name;
+	if( !nick || !nick[0] ) nick = Cvar_VariableString("name");
+	if( !nick || !nick[0] ) nick = "Player";
+
+	for( int i = 0; i < LABEL_COLORS; ++i )
+	{
+		const byte *rgb = g_color_table[i];
+		out[i] = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+	}
+	memset( out + LABEL_COLORS, 0, LABEL_BYTES * sizeof(float) );
+	for( int i = 0; i < LABEL_BYTES && nick[i]; ++i )
+		out[LABEL_COLORS+i] = (unsigned char)nick[i];
+}
+
 void Cheat_AndroidFrame( void );
 void Cheat_AndroidFrame( void )
 {
@@ -260,7 +282,7 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_chams_shade, 0, 1 },
 	};
 	enum { N = sizeof(map)/sizeof(map[0]) };
-	float data[N+36];
+	float data[N+36+LABEL_COLORS+LABEL_BYTES];
 	uint64_t id = 0;
 	const int active = cls.state == ca_active && !cls.spectator && cl.local.health > 0 && !cl.intermission;
 	if( cls.state == ca_active && COM_IsGoldSrcProtocol(cls.net_protocol) )
@@ -273,7 +295,8 @@ void Cheat_AndroidFrame( void )
 	memset( data + N + 4, 0, 32 * sizeof( float ) );
 	if( Q_strlen( local ) == 32 )
 		for( int i = 0; i < 32; ++i ) data[N+4+i] = (unsigned char)local[i];
-	overlayAvailable = Android_MenuExchange(data,N+36,id,active) != 0;
+	Menu_PlayerLabel(data + N + 36);
+	overlayAvailable = Android_MenuExchange(data,ARRAYSIZE(data),id,active) != 0;
 	menuKeyResult = KEY_IDLE;
 	overlayOpen = overlayAvailable && data[N] == 1;
 	int preview = overlayAvailable && active && data[N+1] == 1;

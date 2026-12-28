@@ -58,6 +58,8 @@ final class MenuOverlay {
     private int action, failures, generation;
     private final Runnable nextCapture = this::capture;
     private String lastDisplay = "";
+    // Eight RGB24 palette entries followed by 64 UTF-8 bytes.
+    private final int[] playerLabel = new int[8 + 64];
     private long lastId;
     private int lastAccent;
     private float downX, downY, startX, startY;
@@ -372,7 +374,21 @@ final class MenuOverlay {
 
     synchronized float[] exchange(float[] values,long id,boolean active) {
         int n=edits.length;
-        if(!ready || destroyed || values.length!=n+36) return null;
+        final int labelOffset = n + 36;
+        if(!ready || destroyed || values.length != labelOffset + playerLabel.length) return null;
+        if (opened) {
+            boolean changed = refresh;
+            for (int i = 0; i < playerLabel.length; ++i) {
+                int value = (int)values[labelOffset + i];
+                if (playerLabel[i] != value) changed = true;
+                playerLabel[i] = value;
+            }
+            if (changed) {
+                // Send numeric data only. A nickname never becomes script source.
+                String label = Arrays.toString(playerLabel);
+                ui.post(() -> send("setPlayerLabel(" + label + ")"));
+            }
+        }
         final int keyResult = (int)values[n+3];
         String display = "";
         if (values[n+4] != 0) {
