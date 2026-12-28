@@ -13,6 +13,21 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_esp_outline, "1", FCVAR_ARCHIVE, "esp_outline"
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_fill, "1", FCVAR_ARCHIVE, "esp_fill" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_enemies, "1", FCVAR_ARCHIVE, "esp_enemies" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_chams_shade, "0", FCVAR_ARCHIVE, "chams_shade" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_ct, "9409279", FCVAR_ARCHIVE, "Counter-Terrorists RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_t, "13202687", FCVAR_ARCHIVE, "Terrorists RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_visible, "4255380", FCVAR_ARCHIVE, "Visible players RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_line, "16777215", FCVAR_ARCHIVE, "Snap lines RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_skeleton, "14743039", FCVAR_ARCHIVE, "Skeleton RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_head, "16723523", FCVAR_ARCHIVE, "Head dot RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_name, "15660799", FCVAR_ARCHIVE, "Nicknames RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_distance, "12901624", FCVAR_ARCHIVE, "Distance labels RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_weapon, "15330036", FCVAR_ARCHIVE, "Weapon labels RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_color_trail, "16732776", FCVAR_ARCHIVE, "Backtrack trail RGB" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_visible_override, "1", FCVAR_ARCHIVE, "Use the visible color over team colors" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_esp_line_match, "1", FCVAR_ARCHIVE, "Match snap lines to player colors" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_backtrack, "0", FCVAR_ARCHIVE, "Draw fading past player poses" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_backtrack_ms, "240", FCVAR_ARCHIVE, "Length of the pose trail in milliseconds" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_backtrack_poses, "4", FCVAR_ARCHIVE, "Number of fading poses" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_box, "1", FCVAR_ARCHIVE, "esp_box" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_menu_size, "100", FCVAR_ARCHIVE, "menu_size" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_menu_accent, "0", FCVAR_ARCHIVE, "menu_accent" );
@@ -124,6 +139,21 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_esp_fill );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_enemies );
 	Cvar_RegisterVariable( &z0h1xx3d_chams_shade );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_ct );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_t );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_visible );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_line );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_skeleton );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_head );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_name );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_distance );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_weapon );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_color_trail );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_visible_override );
+	Cvar_RegisterVariable( &z0h1xx3d_esp_line_match );
+	Cvar_RegisterVariable( &z0h1xx3d_backtrack );
+	Cvar_RegisterVariable( &z0h1xx3d_backtrack_ms );
+	Cvar_RegisterVariable( &z0h1xx3d_backtrack_poses );
 	Cvar_RegisterVariable( &z0h1xx3d_esp_box );
 	Cvar_RegisterVariable( &z0h1xx3d_menu_size );
 	Cvar_RegisterVariable( &z0h1xx3d_menu_accent );
@@ -280,6 +310,21 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_esp_fill, 0, 1 },
 		{ &z0h1xx3d_esp_enemies, 0, 1 },
 		{ &z0h1xx3d_chams_shade, 0, 1 },
+		{ &z0h1xx3d_esp_color_ct, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_t, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_visible, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_line, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_skeleton, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_head, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_name, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_distance, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_weapon, 0, 16777215 },
+		{ &z0h1xx3d_esp_color_trail, 0, 16777215 },
+		{ &z0h1xx3d_esp_visible_override, 0, 1 },
+		{ &z0h1xx3d_esp_line_match, 0, 1 },
+		{ &z0h1xx3d_backtrack, 0, 1 },
+		{ &z0h1xx3d_backtrack_ms, 100, 500 },
+		{ &z0h1xx3d_backtrack_poses, 2, 6 },
 	};
 	enum { N = sizeof(map)/sizeof(map[0]) };
 	float data[N+36+LABEL_COLORS+LABEL_BYTES];
@@ -2447,7 +2492,7 @@ static void Menu_DrawOpenButton( void )
 static void Cheat_Menu( void )
 {
 	static const char *titles[]={"Aimbot","Silent aim","Movement","Visuals","Misc","Settings"};
-	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop purple chams","visuals skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke","settings prediction steam fov"};
+	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop purple chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings prediction fov"};
 	static int search;
 	static char query[14];
 	static double saving;
@@ -2555,8 +2600,20 @@ static void Cheat_Menu( void )
 		if(!j) Menu_TextEx(132,151,"No matching tab",false,18,0,MC_TEXT_SEC,255);
 		return;
 	}
-	static const int rows[]={7,6,2,7,7,4};
-	for(int i=1;i<rows[menu.tab];i++) Menu_Fill(176,106+60*i,752,1,49,50,54,255);
+	// The native fallback has a fixed height. Keep ID actions on a Misc subpage.
+	static int details = -1;
+	if( details != menu.tab ) details = -1;
+	if( menu.tab == 3 || menu.tab == 4 ) {
+		const char *text = details >= 0 ? "Back" : (menu.tab == 4 ? "Steam ID" : "Backtrack");
+		Menu_RoundRect(310,26,148,50,12,47,48,52,255);
+		Menu_TextEx(384,51,text,true,17,1,MC_TEXT_PRI,255);
+		if( menu.click && Menu_Inside(310,26,148,50) ) {
+			details = details >= 0 ? -1 : menu.tab;
+			menu.click = false;
+		}
+	}
+	static const int rows[]={7,6,4,7,7,4};
+	for(int i=1;i<(details==4?1:details==3?3:rows[menu.tab]);i++) Menu_Fill(176,106+60*i,752,1,49,50,54,255);
 #define ROW(i,label,key) Menu_Row(136+60*(i),label,&z0h1xx3d_##key)
 #define BAR(i,label,key,l,h,u) Menu_Bar(136+60*(i),label,&z0h1xx3d_##key,l,h,u,i)
 #define PICK(i,label,key,list,n) Menu_ComboCol(672,136+60*(i),248,label,&z0h1xx3d_##key,list,n,i)
@@ -2571,30 +2628,40 @@ static void Cheat_Menu( void )
 		BAR(5,"Field of view",silent_fov,1,40,"%"); break;
 	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Purple chams",chams); ROW(3,"Bounding box",esp_box);break;
 	case 3:
+		if( details == 3 ) {
+			ROW(0,"Backtrack trail",backtrack);
+			BAR(1,"Trail length",backtrack_ms,100,500," ms");
+			BAR(2,"Past poses",backtrack_poses,2,6,"");
+			break;
+		}
 		ROW(0,"Enable ESP",esp); ROW(1,"Snap lines",esp_lines);
 		BAR(2,"Max. distance",esp_max_distance,0,500," m"); ROW(3,"Nickname",esp_names);
 		ROW(4,"Distance labels",esp_distance); ROW(5,"Show teammates",esp_teammates); ROW(6,"Skeleton",skeleton);
 		Menu_Circle(781,496,6,MC_ACCENT,255);
 		Menu_TextEx(921,496,"Head dot",false,18,2,MC_TEXT_SEC,255);break;
 	case 4:
+		if( details == 4 ) {
+			{
+				uint64_t id = 0;
+				for(int n=0;n<8;n++) id |= ((uint64_t)cls.steamid[n]) << (n*8);
+				Menu_TextEx(176,154,"Local Steam ID",false,18,0,MC_TEXT_PRI,255);
+				Menu_TextEx(176,184,id && COM_IsGoldSrcProtocol(cls.net_protocol) ?
+					va("%llu",(unsigned long long)id) : "Unavailable",true,18,0,MC_ACCENT,255);
+				const char *custom=z0h1xx3d_steam_id.string;
+				Menu_TextEx(176,237,custom && *custom ? va("Configured key    %.32s",custom) :
+					"Configured key    Automatic",false,17,0,MC_TEXT_SEC,255);
+			}
+			Menu_ActionButton(525,135,180,50,"Random",true,Cheat_RandomSteamId);
+			Menu_ActionButton(725,135,180,50,"Clear",false,Cheat_ClearSteamId);
+			break;
+		}
 		ROW(0,"No recoil",norecoil); ROW(1,"No spread (predicted)",nospread); ROW(2,"Triggerbot",triggerbot);
 		PICK(3,"Trigger bone",trigger_bone,bones,5); BAR(4,"Repeat interval",trigger_ms,40,500," ms");
 		ROW(5,"No flash",noflash); ROW(6,"No smoke",nosmoke);break;
 	case 5:
 		ROW(0,"Prediction",aim_prediction); BAR(1,"Prediction lead",aim_lead_ms,0,250," ms");
 		ROW(2,"FOV circles",fov_circle); ROW(3,"Weapon / C4 / VIP",esp_tags);
-		{
-			uint64_t id = 0;
-			for(int n=0;n<8;n++) id |= ((uint64_t)cls.steamid[n]) << (n*8);
-			Menu_TextEx(176,394,"Local Steam ID",false,18,0,MC_TEXT_PRI,255);
-			Menu_TextEx(176,424,id && COM_IsGoldSrcProtocol(cls.net_protocol) ?
-				va("%llu",(unsigned long long)id) : "Unavailable",true,18,0,MC_ACCENT,255);
-			const char *custom=z0h1xx3d_steam_id.string;
-			Menu_TextEx(176,477,custom && *custom ? va("Configured key    %.32s",custom) :
-				"Configured key    Automatic",false,17,0,MC_TEXT_SEC,255);
-		}
-		Menu_ActionButton(525,375,180,50,"Random",true,Cheat_RandomSteamId);
-		Menu_ActionButton(725,375,180,50,"Clear",false,Cheat_ClearSteamId); break;
+		break;
 	}
 #undef ROW
 #undef BAR
@@ -2790,6 +2857,16 @@ static cl_entity_t *Cheat_VisualPlayer( int i, int *counts, int *team )
 	return e;
 }
 
+// The Android bridge transports integers up to 0xFFFFFF exactly as floats.
+static int ESP_Packed( float value )
+{
+	return (int)bound(0.0f,value,16777215.0f);
+}
+#define ESP_RGB(v) (((v)>>16)&255), (((v)>>8)&255), ((v)&255)
+#define ESP_COLOR(k) ESP_RGB(ESP_Packed(z0h1xx3d_esp_color_##k.value))
+
+#include "cl_backtrack.inc"
+
 static void Cheat_DrawWorld( void )
 {
 	vec3_t eye, top, bot, head;
@@ -2797,7 +2874,8 @@ static void Cheat_DrawWorld( void )
 	float old_ox, old_oy, old_s, ui_s;
 
 	Cheat_Register();
-	if( !Cheat_Eye( eye )) return;
+	if( !Cheat_Eye( eye )) { Trail_Reset(); return; }
+	Trail_Draw(eye);
 
 	if( z0h1xx3d_fov_circle.value )
 	{
@@ -2859,7 +2937,7 @@ static void Cheat_DrawWorld( void )
 			vec3_t skull; int hx,hy;
 			if(CL_GetStudioBonePosition(i,0,skull) && Cheat_Screen(skull,&hx,&hy)){
 				Menu_Circle(SX(hx),SY(hy),5*ui_s,15,15,15,215);
-				Menu_Circle(SX(hx),SY(hy),3.6f*ui_s,MC_ACCENT,255);
+				Menu_Circle(SX(hx),SY(hy),3.6f*ui_s,ESP_COLOR(head),255);
 			}
 			static const int parent[17] = {-1,0,1,2,3,1,5,6,1,8,9,4,11,12,4,14,15};
 			for( int j=1;j<17;j++ )
@@ -2867,7 +2945,7 @@ static void Cheat_DrawWorld( void )
 				vec3_t u,v; int ax,ay,dx,dy;
 				if( CL_GetStudioBonePosition(i,j,u) && CL_GetStudioBonePosition(i,parent[j],v)
 					&& Cheat_Screen(u,&ax,&ay) && Cheat_Screen(v,&dx,&dy) )
-					Cheat_Line(SX(ax),SY(ay),SX(dx),SY(dy),1.6f*ui_s,224,245,255,245);
+					Cheat_Line(SX(ax),SY(ay),SX(dx),SY(dy),1.6f*ui_s,ESP_COLOR(skeleton),245);
 			}
 		}
 		if( clientOverlay ) continue;
@@ -2883,17 +2961,18 @@ static void Cheat_DrawWorld( void )
 		if( h < 4 || h > 4*clgame.scrInfo.iHeight ) continue;
 		if( x+w < 0 || x >= clgame.scrInfo.iWidth || by < 0 || ty >= clgame.scrInfo.iHeight ) continue;
 
-		// CT blue, T red, visible enemy green
+		// Match the client palette when the engine draws boxes directly.
 		counts[8]--; counts[9]++;
 		if( csDrawHUDBoxes ) continue;
-		int r = 255, g = 212, b = 64;
-		if( team == 2 ) { r = 64; g = 156; b = 255; }
-		if( team == 1 ) { r = 255; g = 76; b = 76; }
-		if( !Cheat_AimPoint( i, (int)z0h1xx3d_aim_bone.value, head ))
-			VectorCopy( e->origin, head ); // box color only
-		if(( !team || team != Cheat_DisplayTeam( cl.playernum + 1 ))
-			&& ( Cheat_Visible( eye, head ) || Cheat_Visible( eye, e->origin )))
-		{ r = 52; g = 235; b = 120; }
+		int rgb = ESP_Packed(team==2 ? z0h1xx3d_esp_color_ct.value : z0h1xx3d_esp_color_t.value);
+		if( z0h1xx3d_esp_visible_override.value ) {
+			if( !Cheat_AimPoint( i, (int)z0h1xx3d_aim_bone.value, head ))
+				VectorCopy( e->origin, head );
+			if( Cheat_Visible( eye, head ) || Cheat_Visible( eye, e->origin ) )
+				rgb = ESP_Packed(z0h1xx3d_esp_color_visible.value);
+		}
+		int r = rgb>>16, g = (rgb>>8)&255, b = rgb&255;
+		int line = z0h1xx3d_esp_line_match.value ? rgb : ESP_Packed(z0h1xx3d_esp_color_line.value);
 
 		px = SX( x );
 		py = SY( ty );
@@ -2907,7 +2986,7 @@ static void Cheat_DrawWorld( void )
 		if( z0h1xx3d_esp_lines.value )
 		{
 			Cheat_Line( refState.width * 0.5f, refState.height, pcx, py + ph, Q_max( 2.8f * ui_s, 2.5f ), 0, 0, 0, 110 );
-			Cheat_Line( refState.width * 0.5f, refState.height, pcx, py + ph, Q_max( 1.35f * ui_s, 1.2f ), r, g, b, 195 );
+			Cheat_Line( refState.width * 0.5f, refState.height, pcx, py + ph, Q_max( 1.35f * ui_s, 1.2f ), ESP_RGB(line), 195 );
 		}
 
 		if(z0h1xx3d_esp_box.value) Cheat_DrawCornerBox( px, py, pw, ph, ui_s, r, g, b );
@@ -2925,7 +3004,7 @@ static void Cheat_DrawWorld( void )
 				for( char *c = label; *c; c++ )
 					if( *c >= 'a' && *c <= 'z' ) *c -= 32;
 				Cheat_DrawBadge( pcx, py - gap_v, label, true, 10.5f * ui_s, ui_s, 1,
-					18, 20, 26, 205, r, g, b, 185, 255, 255, 255, 0, 0, 0, 0 );
+					18, 20, 26, 205, r, g, b, 185, ESP_COLOR(weapon), 0, 0, 0, 0 );
 			}
 		}
 
@@ -2933,7 +3012,7 @@ static void Cheat_DrawWorld( void )
 		if( z0h1xx3d_esp_names.value )
 		{
 			Cheat_DrawBadge( pcx, py + ph + gap_v + 2.0f * ui_s, cl.players[i - 1].name[0] ? cl.players[i - 1].name : va("Player %d",i), false, 11.2f * ui_s, ui_s, 1,
-				18, 20, 26, 205, 255, 255, 255, 55, 255, 255, 255, r, g, b, 235 );
+				18, 20, 26, 205, 255, 255, 255, 55, ESP_COLOR(name), r, g, b, 235 );
 		}
 
 		// Distance badge on the left
@@ -2943,7 +3022,7 @@ static void Cheat_DrawWorld( void )
 			VectorSubtract( e->origin, eye, d );
 			Cheat_DrawBadge( px - gap_h, pcy, va( "%dm", (int)( VectorLength( d ) * 0.0254f )),
 				true, 10.0f * ui_s, ui_s, 2,
-				18, 22, 30, 195, 165, 210, 255, 140, 205, 232, 255, 0, 0, 0, 0 );
+				18, 22, 30, 195, 165, 210, 255, 140, ESP_COLOR(distance), 0, 0, 0, 0 );
 		}
 
 		// C4 or VIP badge on the right
@@ -3008,10 +3087,12 @@ static void Cheat_DrawWorld( void )
 	menu.scale = old_s;
 }
 
+#undef ESP_COLOR
+#undef ESP_RGB
 static void Cheat_DrawESP( void )
 {
 	Cheat_Register();
-	if( cls.state != ca_active ) return;
+	if( cls.state != ca_active ) { Trail_Reset(); return; }
 	Cheat_DrawWorld();
 	if(!overlayAvailable) Cheat_Menu();
 	menu.click = false;

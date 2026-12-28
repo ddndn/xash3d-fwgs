@@ -51,7 +51,7 @@ final class MenuOverlay {
     private final int[] origin = new int[2];
     private final WebView panel;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final float[] edits = new float[44];
+    private final float[] edits = new float[59];
     private boolean opened, playing, refresh = true;
     private volatile boolean destroyed, ready;
     private volatile int preview;
@@ -336,7 +336,7 @@ final class MenuOverlay {
         }
         @JavascriptInterface public void change(int key,float value) {
             synchronized(MenuOverlay.this) {
-                if(opened && key>=0 && key<edits.length && value>=0 && value<=10000)
+                if(opened && key>=0 && key<edits.length && value>=0 && value<=(key>=44 && key<54 ? 0xFFFFFF : 10000))
                     edits[key]=value;
             }
         }
