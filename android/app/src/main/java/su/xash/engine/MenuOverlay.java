@@ -40,7 +40,10 @@ final class MenuOverlay {
     private final SurfaceView surface;
     private final FrameLayout root;
     private final LogoButton button;
-    private final PopupWindow launcher;
+    private final PopupWindow launcher, menuWindow;
+    private final FrameLayout sheet;
+    private boolean opening;
+    private int ticket;
     private final SharedPreferences prefs;
     private final int diameter, slop;
     private float posX, posY;
@@ -94,10 +97,21 @@ final class MenuOverlay {
         launcher.setOutsideTouchable(false);
         launcher.setAnimationStyle(0);
         launcher.setSplitTouchEnabled(true);
+        // A separate application window keeps the panel above the SDL SurfaceView.
+        // Leave keyboard focus with SDL so the game and live preview keep running.
+        sheet = new FrameLayout(owner);
+        menuWindow = new PopupWindow(sheet, ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, false);
+        menuWindow.setBackgroundDrawable(new ColorDrawable(0x66000000));
+        menuWindow.setAnimationStyle(0);
+        menuWindow.setTouchable(true);
+        menuWindow.setOnDismissListener(() -> {
+            if (!destroyed && (opening || opened)) hidePanel(0);
+        });
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> layoutLauncher());
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) { v.post(MenuOverlay.this::layoutLauncher); }
-            @Override public void onViewDetachedFromWindow(View v) { launcher.dismiss(); }
+            @Override public void onViewDetachedFromWindow(View v) { menuWindow.dismiss(); launcher.dismiss(); }
         });
         panel = new WebView(owner);
         panel.setVisibility(View.INVISIBLE);
@@ -167,7 +181,7 @@ final class MenuOverlay {
     private static float clamp(float f) { return Math.min(1f,Math.max(0f,f)); }
 
     private void layoutLauncher() {
-        if(!ready || destroyed || opened || !root.isAttachedToWindow() ||
+        if(!ready || destroyed || opened || opening || !root.isAttachedToWindow() ||
             root.getWidth()<diameter || root.getHeight()<diameter ||
             activity.isFinishing() || activity.isDestroyed()) return;
         int l=0, t=0, r=0, b=0;
@@ -224,27 +238,86 @@ final class MenuOverlay {
     }
 
     private synchronized void showPanel() {
-        if(destroyed) return;
-        opened=true; preview=0; refresh=true;
-        send("resetPreview()");
+        if (destroyed || opening || opened || !ready || !root.isAttachedToWindow()) return;
+        final int request = ++ticket;
+        opening = true;
+        stopCapture();
         launcher.dismiss();
+        // Keep the initial WebView load attached to the activity. Move it just once.
+        if (panel.getParent() == root) {
+            root.removeView(panel);
+            sheet.addView(panel, new FrameLayout.LayoutParams(-1, -1));
+        }
         panel.setVisibility(View.VISIBLE);
-        panel.requestFocus();
+        try {
+            menuWindow.showAtLocation(root, Gravity.TOP | Gravity.START, 0, 0);
+        } catch (RuntimeException ex) {
+            Log.w("MenuOverlay", "Could not attach the panel", ex);
+            failOpen(request);
+            return;
+        }
+        panel.requestLayout();
+        panel.invalidate();
+        ui.post(() -> verifyPanel(request));
+        ui.postDelayed(() -> failOpen(request), 3000);
+    }
+
+    private void verifyPanel(int request) {
+        if (destroyed || request != ticket || !opening) return;
+        if (!panel.isShown() || panel.getWidth() < 16 || panel.getHeight() < 16) {
+            ui.postDelayed(() -> verifyPanel(request), 50);
+            return;
+        }
+        panel.evaluateJavascript("openPanel()", result -> {
+            if (destroyed || request != ticket || !opening) return;
+            if (!"true".equals(result)) {
+                ui.postDelayed(() -> verifyPanel(request), 100);
+                return;
+            }
+            // Only suppress game controls once the web content is ready to draw.
+            if (Build.VERSION.SDK_INT >= 23) {
+                panel.postVisualStateCallback(request, new WebView.VisualStateCallback() {
+                    @Override public void onComplete(long id) { finishOpen(request); }
+                });
+            } else {
+                panel.postOnAnimation(() -> finishOpen(request));
+            }
+            panel.invalidate();
+        });
+    }
+
+    private synchronized void finishOpen(int request) {
+        if (destroyed || request != ticket || !opening || !menuWindow.isShowing()
+                || !panel.isShown()) return;
+        opening = false;
+        opened = true;
+        refresh = true;
+    }
+
+    private void failOpen(int request) {
+        if (destroyed || request != ticket || !opening) return;
+        Log.w("MenuOverlay", "Panel unavailable, using the in-game menu");
+        ready = false;
+        hidePanel(0);
+        android.widget.Toast.makeText(activity, "Using the in-game menu",
+                android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private synchronized void hidePanel(int mode) {
         if(destroyed) return;
-        opened=false;
+        ticket++;
+        opening = opened = false;
         stopCapture();
         preview=(playing && mode==2)?2:0;
         panel.setVisibility(View.INVISIBLE);
+        menuWindow.dismiss();
         button.setContentDescription(preview==2 ? "Return to menu" : "Open menu");
         layoutLauncher();
         surface.requestFocus();
     }
 
     synchronized boolean back() {
-        if(opened) { hidePanel(0); return true; }
+        if(opened || opening) { hidePanel(0); return true; }
         if(preview==2) { showPanel(); return true; }
         return false;
     }
@@ -364,9 +437,11 @@ final class MenuOverlay {
     void destroy() {
         destroyed=true;
         stopCapture();
+        menuWindow.dismiss();
         launcher.dismiss();
         ui.removeCallbacksAndMessages(null);
         root.removeView(panel);
+        sheet.removeView(panel);
         panel.removeJavascriptInterface("PanelHost");
         panel.destroy();
     }

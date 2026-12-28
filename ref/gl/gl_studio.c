@@ -1068,7 +1068,7 @@ static void R_StudioGenerateNormals( void )
 				}
 				else
 				{
-					ptricmds += i;
+					ptricmds += i * 4;
 				}
 			}
 			else
@@ -1100,7 +1100,7 @@ static void R_StudioGenerateNormals( void )
 				}
 				else
 				{
-					ptricmds += i;
+					ptricmds += i * 4;
 				}
 			}
 		}
@@ -2023,6 +2023,78 @@ static void R_StudioCapturePlayerBones( void )
 	gEngfuncs.CL_StoreStudioBones( RI.currententity, (const float (*)[3][4])parts, 17 );
 }
 
+// Reuse the studio scratch arrays before the regular mesh pass fills them.
+// Keep one index list for all three draws, including both strips and fans.
+static void R_StudioPlayerGlow( void )
+{
+	const int count = m_pSubModel->numverts;
+	const int capacity = sizeof( g_studio.arrayelems ) / sizeof( g_studio.arrayelems[0] );
+	int used = 0;
+	if( count <= 0 || count > MAXSTUDIOVERTS )
+		return;
+
+	for( int j = 0; j < m_pSubModel->nummesh; j++ )
+	{
+		const mstudiomesh_t *mesh = g_studio.meshes[j].mesh;
+		const short *cmd = (const short *)((const byte *)m_pStudioHeader + mesh->triindex);
+		int n;
+		if( g_studio.meshes[j].flags & ( STUDIO_NF_ADDITIVE | STUDIO_NF_MASKED | STUDIO_NF_CHROME ))
+			continue;
+		while(( n = *cmd++ ))
+		{
+			const qboolean fan = n < 0;
+			if( fan ) n = -n;
+			if( n < 3 || n - 2 > (capacity - used) / 3 )
+				return;
+			for( int i = 0; i < n; i++ )
+			{
+				if( cmd[i*4] < 0 || cmd[i*4] >= count )
+					return;
+				if( i < 2 ) continue;
+				const int a = fan ? 0 : i - 2 + (i & 1);
+				const int b = fan ? i - 1 : i - 1 - (i & 1);
+				g_studio.arrayelems[used++] = cmd[a*4];
+				g_studio.arrayelems[used++] = cmd[b*4];
+				g_studio.arrayelems[used++] = cmd[i*4];
+			}
+			cmd += n * 4;
+		}
+	}
+	if( !used ) return;
+
+	// Lighting is complete, so the shared normals can now be used for the rim.
+	R_StudioGenerateNormals();
+	GL_Bind( XASH_TEXTURE0, tr.whiteTexture );
+	pglEnableClientState( GL_VERTEX_ARRAY );
+	pglDepthMask( GL_FALSE );
+	pglDepthFunc( GL_ALWAYS );
+	pglEnable( GL_BLEND );
+	pglBlendFunc( GL_SRC_ALPHA, GL_ONE );
+	for( int pass = 0; pass < 2; pass++ )
+	{
+		const float radius = pass ? 0.85f : 1.8f;
+		for( int i = 0; i < count; i++ )
+			VectorMA( g_studio.verts[i], radius, g_studio.norms[i], g_studio.arrayverts[i] );
+		pglColor4ub( 174, 69, 255, pass ? 110 : 44 );
+		pglVertexPointer( 3, GL_FLOAT, sizeof( vec3_t ), g_studio.arrayverts );
+		GL_DrawRangeElements( GL_TRIANGLES, 0, count - 1, used, GL_UNSIGNED_SHORT, g_studio.arrayelems );
+	}
+
+	// Fill just the occluded fragments. Leave world depth intact for later draws.
+	pglDisable( GL_BLEND );
+	pglDepthFunc( GL_GREATER );
+	pglColor4ub( 126, 38, 195, 255 );
+	pglVertexPointer( 3, GL_FLOAT, sizeof( vec3_t ), g_studio.verts );
+	GL_DrawRangeElements( GL_TRIANGLES, 0, count - 1, used, GL_UNSIGNED_SHORT, g_studio.arrayelems );
+
+	// Restore the normal opaque studio pass before drawing visible surfaces.
+	pglDisableClientState( GL_VERTEX_ARRAY );
+	pglBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+	pglDepthFunc( GL_LEQUAL );
+	pglDepthMask( GL_TRUE );
+	pglColor4f( 1, 1, 1, 1 );
+}
+
 static void R_StudioDrawPoints( void )
 {
 	R_StudioCapturePlayerBones();
@@ -2156,6 +2228,9 @@ static void R_StudioDrawPoints( void )
 			GL_Cull( GL_FRONT );
 		}
 	}
+
+	if( flatBody && !g_nForceFaceFlags && g_studio.rendermode == kRenderNormal )
+		R_StudioPlayerGlow();
 
 	for( int j = 0; j < m_pSubModel->nummesh; j++ )
 	{

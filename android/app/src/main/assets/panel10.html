@@ -98,7 +98,7 @@ input[type=range]{background:linear-gradient(var(--a),var(--a)) 0/var(--p) 6px n
 @keyframes grow{from{max-height:0;opacity:0}to{max-height:120px;opacity:1}}
 @keyframes fade{from{opacity:0}}
 body{background:transparent;user-select:none;-webkit-user-select:none}
-#wrap{transform-origin:center}
+#wrap{position:absolute;left:50%;top:50%;transform-origin:center;transform:translate(-50%,-50%)}
 #stage{position:relative;display:grid;place-items:center;height:220px;background:#101010;border:1px solid #202020;border-radius:4px;overflow:hidden}
 #stage .state{color:#aaa;font-size:12px;text-align:center;padding:16px;line-height:1.5}
 #live{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -144,7 +144,7 @@ Aim:['<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'
 Visuals:['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',{
  'Player ESP':[t('esp','Enable ESP',true),t('box','Bounding box',true),s('style','Box style',['Full','Corners','Rounded']),t('outline','Box outline',true),t('fill','Box background',true),t('skel','Skeleton'),t('snap','Snap lines',true),t('nick','Nickname',true),t('dl','Distance labels',true),r('dist','Max distance',100,0,500,'m'),t('enemies','Show enemies',true),t('mates','Show teammates'),r('history','Last seen',750,0,1000,'ms')],
  'ESP preview':[{t:'p'}],
- 'World':[t('chams','Purple chams'),t('shade','Shaded models'),t('wep','Weapon / C4 / VIP',true),t('circ','FOV circles',true)]}],
+ 'World':[t('chams','Glowing chams'),t('shade','Shaded models'),t('wep','Weapon / C4 / VIP',true),t('circ','FOV circles',true)]}],
 Movement:['<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>',{'Movement':[t('bhop','Bunny hop'),t('third','Third person')]}],
 Misc:['<path d="M5 12h.01M12 12h.01M19 12h.01"/>',{
  'Weapon':[t('recoil','No recoil'),r('scale','Recoil scale',100,0,200,'%','recoil'),t('spread','No spread (predicted)')],
@@ -218,11 +218,24 @@ function render(){
 }
 function fit(){
  const w=$('wrap');
- const fit=Math.min((innerWidth-10)/w.offsetWidth,(innerHeight-10)/w.offsetHeight);
- w.style.zoom=Math.min(fit,1.4,fit*0.94*S.size/100);
+ if(innerWidth<=10||innerHeight<=10||!w.offsetWidth||!w.offsetHeight)return;
+ const limit=Math.min((innerWidth-10)/w.offsetWidth,(innerHeight-10)/w.offsetHeight);
+ const size=Math.max(60,Math.min(140,Number(S.size)||100));
+ const scale=Math.min(limit,1.4,limit*0.94*size/100);
+ w.style.transform='translate(-50%,-50%) scale('+scale+')';
+}
+function openPanel(){
+ const w=$('wrap');
+ w.style.display='grid';$('open').style.display='none';
+ resetPreview();
+ const box=w.getBoundingClientRect();
+ return box.width>10&&box.height>10&&box.left>=0&&box.top>=0&&
+  box.right<=innerWidth+1&&box.bottom<=innerHeight+1&&
+  getComputedStyle(w).visibility==='visible'&&w.contains(document.elementFromPoint(innerWidth/2,innerHeight/2));
 }
 const vis=on=>{$('wrap').style.display=on?'':'none';$('open').style.display=on?'none':'block';if(on)fit()};
 document.onclick=e=>{
+ if(host&&!e.target.closest('#wrap')){playing=false;stopLive();host.close(0);return}
  const inside=e.target.closest('.dd');
  document.querySelectorAll('.dd.open').forEach(x=>{if(x!=inside)x.classList.remove('open')});
  const b=e.target.closest('button');if(!b)return;
@@ -239,7 +252,7 @@ document.onclick=e=>{
  else if(d.card){O[d.card]=O[d.card]===false;render()}
  else if(d.id){host&&host.idAction(d.id=='r'?1:2)}
  else if(b.id=='x'&&host){playing=false;stopLive();host.close(0)}
- else vis(b.id=='open');
+ else if(!host)vis(b.id=='open');
 };
 $('page').oninput=e=>{
  const el=e.target;if(el.type!='range')return;
