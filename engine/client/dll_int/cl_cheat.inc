@@ -54,13 +54,13 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_esp_distance, "1", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_tags, "1", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_teammates, "0", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_esp_max_distance, "100", FCVAR_ARCHIVE, "maximum ESP distance in meters; 0 disables limit" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone, "0", FCVAR_ARCHIVE, "0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_aim_bone, "0", FCVAR_ARCHIVE, "0 head through 4 pelvis, or 32 plus a selection mask" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_prediction, "1", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_lead_ms, "80", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_fov_circle, "1", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_aim, "0", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_fov, "30", FCVAR_ARCHIVE, "" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_bone, "0", FCVAR_ARCHIVE, "0 head, 1 neck, 2 chest, 3 stomach, 4 pelvis" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_silent_bone, "0", FCVAR_ARCHIVE, "0 head through 4 pelvis, or 32 plus a selection mask" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_rage, "0", FCVAR_ARCHIVE, "silent aim rage mode" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_visible, "1", FCVAR_ARCHIVE, "require a clear line of sight" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", FCVAR_ARCHIVE, "0 enemies, 1 teammates, 2 everyone" );
@@ -68,7 +68,10 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", FCVAR_ARCHIVE, "silent ai
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", FCVAR_ARCHIVE, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", FCVAR_ARCHIVE, "automatic jump while grounded" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_ARCHIVE, "Compensate predicted FireBullets3 offset" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", FCVAR_ARCHIVE, "trigger_bone" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_scene_size, "0", FCVAR_ARCHIVE, "0 follows r_scene_scale, 1 native, otherwise width*4096+height" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_scene_live, "0", 0, "Renderer resolution status" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_target, "0", FCVAR_ARCHIVE, "0 enemies, 1 teammates, 2 both" );
+static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", FCVAR_ARCHIVE, "Trigger points, 0-4 or 32 plus a selection mask" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_ms, "120", FCVAR_ARCHIVE, "trigger_ms" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_skeleton, "0", FCVAR_ARCHIVE, "skeleton" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_thirdperson, "0", FCVAR_ARCHIVE, "thirdperson" );
@@ -198,6 +201,9 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_silent_target );
 	Cvar_RegisterVariable( &z0h1xx3d_bhop );
 	Cvar_RegisterVariable( &z0h1xx3d_nospread );
+	Cvar_RegisterVariable( &z0h1xx3d_scene_size );
+	Cvar_RegisterVariable( &z0h1xx3d_scene_live );
+	Cvar_RegisterVariable( &z0h1xx3d_trigger_target );
 	Cvar_RegisterVariable( &z0h1xx3d_trigger_bone );
 	Cvar_RegisterVariable( &z0h1xx3d_trigger_ms );
 	Cvar_RegisterVariable( &z0h1xx3d_skeleton );
@@ -282,9 +288,27 @@ static void Cheat_ClearSteamId( void )
 	menuKeyResult = z0h1xx3d_steam_id.string[0] ? KEY_UNCHANGED : (configured ? KEY_CLEARED : KEY_AUTOMATIC);
 }
 
+// Preserve the old 0..4 console values for single selections. Multiple
+// selections use a marker bit so head+neck cannot be mistaken for stomach.
+static int Cheat_PointMask( int setting )
+{
+	if( setting >= 0 && setting < 5 ) return 1 << setting;
+	return setting > 32 && setting <= 63 ? (setting & 31) : 1;
+}
+
+static int Cheat_PointSetting( int mask )
+{
+	for( int i=0; i<5; ++i ) if( mask == (1<<i) ) return i;
+	return 32 | mask;
+}
+
 static qboolean overlayAvailable, overlayOpen;
 #if XASH_ANDROID && XASH_SDL
 int Android_MenuExchange( float *data, int count, uint64_t id, int active );
+static qboolean Menu_IsPointSetting( const convar_t *v )
+{
+	return v==&z0h1xx3d_aim_bone || v==&z0h1xx3d_silent_bone || v==&z0h1xx3d_trigger_bone;
+}
 // Append the engine palette and UTF-8 name after the existing menu fields.
 // RGB24 integers fit exactly in the float bridge.
 enum { LABEL_COLORS = 8, LABEL_BYTES = 64 };
@@ -321,13 +345,13 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_aim_always, 0, 1 },
 		{ &z0h1xx3d_aim_visible, 0, 1 },
 		{ &z0h1xx3d_aim_target, 0, 2 },
-		{ &z0h1xx3d_aim_bone, 0, 4 },
+		{ &z0h1xx3d_aim_bone, 1, 31 },
 		{ &z0h1xx3d_silent_aim, 0, 1 },
 		{ &z0h1xx3d_silent_fov, 1, 40 },
 		{ &z0h1xx3d_silent_rage, 0, 1 },
 		{ &z0h1xx3d_silent_visible, 0, 1 },
 		{ &z0h1xx3d_silent_target, 0, 2 },
-		{ &z0h1xx3d_silent_bone, 0, 4 },
+		{ &z0h1xx3d_silent_bone, 1, 31 },
 		{ &z0h1xx3d_aim_prediction, 0, 1 },
 		{ &z0h1xx3d_aim_lead_ms, 0, 250 },
 		{ &z0h1xx3d_esp, 0, 1 },
@@ -347,7 +371,7 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_norecoil, 0, 1 },
 		{ &z0h1xx3d_nospread, 0, 1 },
 		{ &z0h1xx3d_triggerbot, 0, 1 },
-		{ &z0h1xx3d_trigger_bone, 0, 4 },
+		{ &z0h1xx3d_trigger_bone, 1, 31 },
 		{ &z0h1xx3d_trigger_ms, 40, 500 },
 		{ &z0h1xx3d_noflash, 0, 1 },
 		{ &z0h1xx3d_nosmoke, 0, 1 },
@@ -378,10 +402,18 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_chams_color_hidden, 0, 16777215 },
 		{ &z0h1xx3d_chams_color_glow, 0, 16777215 },
 		{ &z0h1xx3d_native_interp, 0, 1 },
+		{ &z0h1xx3d_trigger_target, 0, 2 },
+		{ &z0h1xx3d_scene_size, 0, 16777215 },
 	};
 	enum { N = sizeof(map)/sizeof(map[0]) };
 	enum { TIMING = N + 36 + LABEL_COLORS + LABEL_BYTES };
-	float data[TIMING+4];
+	float data[TIMING+7];
+	data[TIMING+4] = refState.width;
+	data[TIMING+5] = refState.height;
+	const char *renderer = Cvar_VariableString("r_refdll_loaded");
+	// Static GLES and software renderers do not implement scene targets.
+	data[TIMING+6] = (!Q_stricmp(renderer,"gles1") || !Q_stricmp(renderer,"gles2") ||
+		!Q_stricmp(renderer,"soft")) ? -3 : z0h1xx3d_scene_live.value;
 	Menu_UpdateTiming();
 	// Read-only values reflect engine clamping, including after a reconnect.
 	data[TIMING] = cl_interp.value;
@@ -392,7 +424,10 @@ void Cheat_AndroidFrame( void )
 	const int active = cls.state == ca_active && !cls.spectator && cl.local.health > 0 && !cl.intermission;
 	if( cls.state == ca_active && COM_IsGoldSrcProtocol(cls.net_protocol) )
 		for(int i=0;i<8;i++) id |= ((uint64_t)cls.steamid[i]) << (8*i);
-	for(int i=0;i<N;i++) data[i] = map[i].var->value;
+	for(int i=0;i<N;i++) {
+		const convar_t *v=map[i].var;
+		data[i] = Menu_IsPointSetting(v) ? Cheat_PointMask((int)v->value) : v->value;
+	}
 	data[N] = data[N+1] = data[N+2] = 0;
 	// Pass the displayed hex digits losslessly through the existing float bridge.
 	const char *local = z0h1xx3d_steam_id.string;
@@ -408,8 +443,10 @@ void Cheat_AndroidFrame( void )
 	if( z0h1xx3d_preview.value != preview ) Cvar_SetValue("z0h1xx3d_preview",preview);
 	if(!overlayAvailable) return;
 	for(int i=0;i<N;i++) {
-		if(data[i]>=map[i].min && data[i]<=map[i].max && data[i]!=map[i].var->value)
-			Cvar_SetValue(map[i].var->name,data[i]);
+		if(!(data[i]>=map[i].min && data[i]<=map[i].max)) continue;
+		float value=data[i];
+		if(Menu_IsPointSetting(map[i].var)) value=Cheat_PointSetting((int)value);
+		if(value!=map[i].var->value) Cvar_SetValue(map[i].var->name,value);
 	}
 	Menu_UpdateTiming();
 	if(data[N+2]==1) Cheat_RandomSteamId();
@@ -534,8 +571,7 @@ static float Cheat_Wrap( float a )
 	return a;
 }
 
-// Bone selection is the model's studio bone index (0-15). The renderer
-// snapshots world-space bone transforms during R_StudioSetRemapColors.
+// The renderer normalizes the first five slots to head, neck, chest, stomach and pelvis.
 static qboolean Cheat_AimPoint( int i, int bone, vec3_t out )
 {
 	if( bone < 0 ) bone = 0;
@@ -543,67 +579,73 @@ static qboolean Cheat_AimPoint( int i, int bone, vec3_t out )
 	return CL_GetStudioBonePosition( i, bone, out ); // no bone, no aim
 }
 
-// Pick the smallest angular error inside FOV. Returns pitch/yaw deltas from cl.viewangles.
-// Bone is a studio bone index (0-15). Target mode: 0 enemies, 1 teammates, 2 all.
+static qboolean Cheat_MatchesTeam( int local, int other, int mode )
+{
+	if( other != 1 && other != 2 ) return false;
+	if( mode == 2 ) return true;
+	if( local != 1 && local != 2 ) return false;
+	return mode == 1 ? other == local : other != local;
+}
+
+// Rank in physical pixels, including widescreen and scoped views.
+static qboolean Cheat_PointScore( vec3_t point, float *score )
+{
+	vec3_t p;
+	if( refState.width<=0 || refState.height<=0 || ref.dllFuncs.WorldToScreen(point,p) ) return false;
+	if( !(fabsf(p[0])<=1.0f && fabsf(p[1])<=1.0f) ) return false;
+	float x = p[0]*refState.width*0.5f, y = p[1]*refState.height*0.5f;
+	*score = x*x + y*y;
+	return true;
+}
+
 // Diameter in percent of the screen height. Both consumers use physical pixels.
 static float Menu_FovRadius(float percent)
 {
 	return refState.height * bound(0.0f,percent,40.0f) * 0.005f;
 }
 
-static qboolean Cheat_Target( float fov, int bone, int targetMode, qboolean requireVisible, float *dp, float *dy )
+static qboolean Cheat_Target( float fov, int selection, int targetMode, qboolean requireVisible, float *dp, float *dy )
 {
-	vec3_t eye, point, direction;
-	float best, localTeam;
+	vec3_t eye, winner;
+	if( !dp || !dy || fov <= 0.0f || !Cheat_Eye(eye) ) return false;
+	const int local = Cheat_DisplayTeam(cl.playernum+1);
+	const int mask = Cheat_PointMask(selection);
+	const float radius = Menu_FovRadius(fov);
+	const float lead = z0h1xx3d_aim_prediction.value ?
+		bound(0.0f,z0h1xx3d_aim_lead_ms.value,250.0f)*0.001f : 0;
+	float best = radius*radius;
 	qboolean found = false;
-	int self = cl.playernum + 1;
-
-	if( !dp || !dy || fov <= 0.0f || !Cheat_Eye( eye )) return false;
-	if( targetMode < 0 || targetMode > 2 ) targetMode = 0;
-	localTeam = (float)Cheat_DisplayTeam( self );
-	if( targetMode != 2 && localTeam == 0.0f ) return false;
-	float radius = Menu_FovRadius(fov);
-	best = radius*radius;
-
-	for( int i = 1; i <= cl.maxclients; i++ )
-	{
-		cl_entity_t *e = Cheat_Player( i, true );
-		float team, pitch, yaw, score;
-		if( !e ) continue;
-		team = (float)Cheat_DisplayTeam( i );
-		if( targetMode != 2 )
-		{
-			if( team == 0.0f || localTeam == 0.0f ) continue;
-			if( targetMode == 0 && team == localTeam ) continue;
-			if( targetMode == 1 && team != localTeam ) continue;
+	for( int i=1; i<=cl.maxclients; ++i ) {
+		cl_entity_t *e = Cheat_Player(i,true);
+		if( !e || !Cheat_MatchesTeam(local,Cheat_DisplayTeam(i),targetMode) ) continue;
+		for( int j=0; j<5; ++j ) {
+			vec3_t point, direction;
+			float score;
+			if( !(mask & (1<<j)) || !Cheat_AimPoint(i,j,point) ) continue;
+			if( !Cheat_PointScore(point,&score) || score>best || (found && score==best) ) continue;
+			if( requireVisible && !Cheat_Visible(eye,point) ) continue;
+			// Rank the actual on-screen pose first. Prediction must not swap body parts.
+			if( lead>0 ) {
+				vec3_t predicted;
+				float projected;
+				for( int k=0;k<3;++k ) predicted[k]=point[k]+e->curstate.velocity[k]*lead;
+				if( Cheat_PointScore(predicted,&projected) && projected<=radius*radius &&
+					(!requireVisible || Cheat_Visible(eye,predicted)) ) {
+					VectorCopy(predicted,point);
+				}
+			}
+			VectorSubtract(point,eye,direction);
+			if( VectorLength(direction)<1.0f ) continue;
+			VectorCopy(direction,winner);
+			found=true;
+			best=score;
 		}
-
-		if( !Cheat_AimPoint( i, bone, point )) continue;
-		if( z0h1xx3d_aim_prediction.value )
-		{
-			float lead = bound( 0.0f, z0h1xx3d_aim_lead_ms.value, 250.0f ) * 0.001f;
-			point[0] += e->curstate.velocity[0] * lead;
-			point[1] += e->curstate.velocity[1] * lead;
-			point[2] += e->curstate.velocity[2] * lead;
-		}
-		if( requireVisible && !Cheat_Visible( eye, point )) continue;
-
-		VectorSubtract( point, eye, direction );
-		if( VectorLength( direction ) < 1.0f ) continue;
-		pitch = Cheat_Wrap( -atan2f( direction[2], sqrtf( direction[0] * direction[0] + direction[1] * direction[1] )) * 180.0f / (float)M_PI - cl.viewangles[PITCH] );
-		yaw = Cheat_Wrap( atan2f( direction[1], direction[0] ) * 180.0f / (float)M_PI - cl.viewangles[YAW] );
-		vec3_t projected;
-		if( ref.dllFuncs.WorldToScreen(point,projected) ) continue;
-		float dx = projected[0]*refState.width*0.5f;
-		float dyScreen = projected[1]*refState.height*0.5f;
-		score = dx*dx + dyScreen*dyScreen;
-		if( score > best ) continue;
-		best = score;
-		*dp = pitch;
-		*dy = yaw;
-		found = true;
 	}
-	return found;
+	if( !found ) return false;
+	float horizontal = sqrtf(winner[0]*winner[0]+winner[1]*winner[1]);
+	*dp=Cheat_Wrap(-atan2f(winner[2],horizontal)*180.0f/(float)M_PI-cl.viewangles[PITCH]);
+	*dy=Cheat_Wrap(atan2f(winner[1],winner[0])*180.0f/(float)M_PI-cl.viewangles[YAW]);
+	return true;
 }
 
 static void Cheat_Text( int cx, int y, const char *text, int r, int g, int b )
@@ -2285,6 +2327,44 @@ static void Menu_Bar(float y,const char *name,convar_t *v,float lo,float hi,cons
 	Menu_Circle(665+245*f,y,4,25,25,28,255);
 }
 
+static void Menu_Resolution( float y )
+{
+	static const int modes[][2]={{0,0},{800,600},{960,540},{1280,720},{1920,1080}};
+	Menu_TextEx(176,y,"Resolution",false,20,0,MC_TEXT_SEC,255);
+	for( int i=0;i<5;i++ ) {
+		float x=334+118*i;
+		int code=i ? modes[i][0]*4096+modes[i][1] : 1;
+		if( menu.click && Menu_Inside(x,y-24,112,48) ) {
+			Cvar_SetValue("z0h1xx3d_scene_size",code);
+			menu.click=false;
+		}
+		if( (int)z0h1xx3d_scene_size.value==code ) Menu_RoundRect(x,y-20,112,40,7,MC_ACCENT,255);
+		else Menu_RoundRect(x,y-20,112,40,7,MC_BG_INPUT,255);
+		Menu_TextEx(x+56,y,i ? va("%dx%d",modes[i][0],modes[i][1]) : "Native",false,16,1,MC_TEXT_PRI,255);
+	}
+}
+
+static void Menu_Points( float y, convar_t *var )
+{
+	static const char *names[]={"Head","Neck","Chest","Stomach","Pelvis"};
+	int mask=Cheat_PointMask((int)var->value);
+	Menu_TextEx(176,y,"Aim points",false,20,0,MC_TEXT_SEC,255);
+	for( int j=0;j<5;++j ) {
+		float x=334+118*j;
+		const int bit=1<<j;
+		if( menu.click && Menu_Inside(x,y-24,112,48) ) {
+			if( mask!=bit ) {
+				mask^=bit;
+				Cvar_SetValue(var->name,Cheat_PointSetting(mask));
+			}
+			menu.click=false;
+		}
+		if( mask & bit ) Menu_RoundRect(x,y-20,112,40,7,MC_ACCENT,255);
+		else Menu_RoundRect(x,y-20,112,40,7,MC_BG_INPUT,255);
+		Menu_TextEx(x+56,y,names[j],false,17,1,MC_TEXT_PRI,255);
+	}
+}
+
 static void Menu_ComboCol( float x, float y, float w, const char *label, convar_t *var,
 	const char **names, int count, int combo_id )
 {
@@ -2553,11 +2633,10 @@ static void Menu_DrawOpenButton( void )
 static void Cheat_Menu( void )
 {
 	static const char *titles[]={"Aimbot","Silent aim","Movement","Visuals","Misc","Settings"};
-	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings prediction fov"};
+	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings resolution prediction fov"};
 	static int search;
 	static char query[14];
 	static double saving;
-	static const char *bones[] = { "Head", "Neck", "Chest", "Stomach", "Pelvis" };
 	static const char *targets[] = { "Enemies", "Teammates", "Both" };
 	float W = refState.width, H = refState.height;
 	
@@ -2673,7 +2752,7 @@ static void Cheat_Menu( void )
 			menu.click = false;
 		}
 	}
-	static const int rows[]={7,6,4,7,7,4};
+	static const int rows[]={7,6,4,7,7,5};
 	for(int i=1;i<(details==4?1:details==3?4:rows[menu.tab]);i++) Menu_Fill(176,106+60*i,752,1,49,50,54,255);
 #define ROW(i,label,key) Menu_Row(136+60*(i),label,&z0h1xx3d_##key)
 #define BAR(i,label,key,l,h,u) Menu_Bar(136+60*(i),label,&z0h1xx3d_##key,l,h,u,i)
@@ -2681,11 +2760,11 @@ static void Cheat_Menu( void )
 	switch(menu.tab){
 	case 0:
 		ROW(0,"Enable aimbot",aimbot); ROW(1,"Aim without firing",aim_always); ROW(2,"Visible only",aim_visible);
-		PICK(3,"Target",aim_target,targets,3); PICK(4,"Aim point",aim_bone,bones,5);
+		PICK(3,"Target",aim_target,targets,3); Menu_Points(376,&z0h1xx3d_aim_bone);
 		BAR(5,"Field of view",aim_fov,1,40,"%"); BAR(6,"Smoothness",aim_smooth,1,20,""); break;
 	case 1:
 		ROW(0,"Enable silent aim",silent_aim); ROW(1,"Rage mode",silent_rage); ROW(2,"Visible only",silent_visible);
-		PICK(3,"Target",silent_target,targets,3); PICK(4,"Aim point",silent_bone,bones,5);
+		PICK(3,"Target",silent_target,targets,3); Menu_Points(376,&z0h1xx3d_silent_bone);
 		BAR(5,"Field of view",silent_fov,1,40,"%"); break;
 	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Player chams",chams); ROW(3,"Bounding box",esp_box);break;
 	case 3:
@@ -2718,11 +2797,22 @@ static void Cheat_Menu( void )
 			break;
 		}
 		ROW(0,"No recoil",norecoil); ROW(1,"No spread (predicted)",nospread); ROW(2,"Triggerbot",triggerbot);
-		PICK(3,"Trigger bone",trigger_bone,bones,5); BAR(4,"Repeat interval",trigger_ms,40,500," ms");
-		ROW(5,"No flash",noflash); ROW(6,"No smoke",nosmoke);break;
+		PICK(3,"Trigger target",trigger_target,targets,3);
+		Menu_Points(376,&z0h1xx3d_trigger_bone);
+		BAR(5,"Repeat interval",trigger_ms,40,500," ms");
+		for( int n=0;n<2;++n ) {
+			convar_t *v=n ? &z0h1xx3d_nosmoke : &z0h1xx3d_noflash;
+			int x=145+n*395;
+			if( menu.click && Menu_Inside(x,470,375,50) ){ Cvar_SetValue(v->name,!v->value); menu.click=false; }
+			if( v->value ) Menu_RoundRect(x,484,24,24,5,MC_ACCENT,255);
+			else Menu_RoundBorder(x,484,24,24,5,2,MC_BORDER_INPUT,255);
+			Menu_TextEx(x+40,496,n?"No smoke":"No flash",false,20,0,MC_TEXT_PRI,255);
+		}
+		break;
 	case 5:
 		ROW(0,"Prediction",aim_prediction); BAR(1,"Prediction lead",aim_lead_ms,0,250," ms");
 		ROW(2,"FOV circles",fov_circle); ROW(3,"Weapon / C4 / VIP",esp_tags);
+		Menu_Resolution(376);
 		break;
 	}
 #undef ROW
@@ -3028,7 +3118,7 @@ static void Cheat_DrawWorld( void )
 		if( csDrawHUDBoxes ) continue;
 		int rgb = ESP_Packed(team==2 ? z0h1xx3d_esp_color_ct.value : z0h1xx3d_esp_color_t.value);
 		if( z0h1xx3d_esp_visible_override.value ) {
-			if( !Cheat_AimPoint( i, (int)z0h1xx3d_aim_bone.value, head ))
+			if( !Cheat_AimPoint( i, 0, head ))
 				VectorCopy( e->origin, head );
 			if( Cheat_Visible( eye, head ) || Cheat_Visible( eye, e->origin ) )
 				rgb = ESP_Packed(z0h1xx3d_esp_color_visible.value);
@@ -3166,7 +3256,7 @@ static qboolean Cheat_TriggerHit( usercmd_t *cmd )
 {
 	vec3_t start, end, forward, angles;
 	pmtrace_t tr;
-	int index, team, other;
+	int index;
 	if( !clgame.pmove || !clgame.pmove->numphysent ) return false;
 	VectorAdd( cl.simorg, cl.viewheight, start );
 	VectorCopy( cmd->viewangles, angles );
@@ -3178,18 +3268,24 @@ static qboolean Cheat_TriggerHit( usercmd_t *cmd )
 	if( tr.startsolid || tr.allsolid || tr.fraction >= 1.0f ||
 		tr.ent <= 0 || tr.ent >= clgame.pmove->numphysent ) return false;
 	index = clgame.pmove->physents[tr.ent].player;
-	if( !Cheat_Player( index, false )) return false;
-	vec3_t pt,offset;
-	int bone = bound(0,(int)z0h1xx3d_trigger_bone.value,4);
-	if( !Cheat_AimPoint(index,bone,pt) ) return false;
-	VectorSubtract(pt,start,offset);
-	float along = DotProduct(offset,forward);
-	if( along <= 0 ) return false;
-	VectorMA(offset,-along,forward,offset);
-	if( VectorLength(offset) > (bone==0 ? 4.5f : 7.0f) ) return false;
-	team = Cheat_DisplayTeam( cl.playernum + 1 );
-	other = Cheat_DisplayTeam( index );
-	return (team == 1 && other == 2) || (team == 2 && other == 1);
+	if( !Cheat_Player(index,true) || !Cheat_MatchesTeam(Cheat_DisplayTeam(cl.playernum+1),
+		Cheat_DisplayTeam(index),(int)z0h1xx3d_trigger_target.value) ) return false;
+	// The trace must hit this player first. Only score selected points close
+	// enough to the shot ray, so choosing more points cannot widen the shot.
+	const int mask=Cheat_PointMask((int)z0h1xx3d_trigger_bone.value);
+	float best=-1;
+	for( int j=0;j<5;++j ) {
+		vec3_t pt,offset;
+		float score;
+		if( !(mask & (1<<j)) || !Cheat_AimPoint(index,j,pt) ) continue;
+		VectorSubtract(pt,start,offset);
+		const float along=DotProduct(offset,forward);
+		if( along<=0 ) continue;
+		VectorMA(offset,-along,forward,offset);
+		if( VectorLength(offset)>(j==0 ? 4.5f : 7.0f) ) continue;
+		if( Cheat_PointScore(pt,&score) && (best<0 || score<best) ) best=score;
+	}
+	return best>=0;
 }
 
 static void Cheat_ApplyAim( usercmd_t *cmd )

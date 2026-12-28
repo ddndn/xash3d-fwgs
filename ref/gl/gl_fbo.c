@@ -194,13 +194,35 @@ called at frame start, creates, resizes or frees render targets
 to match r_scene_scale and MSAA settings, binds the screen target
 ================
 */
-void GL_CheckRenderTargets( void )
+static void GL_UpdateRenderTargets( int size )
 {
 	int width, height;
 	float scale = bound( 0.1f, r_scene_scale.value, 8.0f );
 	qboolean wanted = scale != 1.0f;
 
 	GL_GetWindowSize( &width, &height );
+	static int lastSize = -1;
+	if( size != lastSize ) {
+		tr.targets.failed = false;
+		lastSize = size;
+	}
+	int scene_width = Q_max( 1, Q_rint( width * scale ));
+	int scene_height = Q_max( 1, Q_rint( height * scale ));
+	// 0 retains the engine's original scale. 1 explicitly selects native.
+	if( size != 0 ) {
+		int w = size >> 12, h = size & 4095;
+		if( size == 1 || ( w == gpGlobals->width && h == gpGlobals->height ) ) {
+			wanted = false;
+		} else if( w < 320 || h < 200 || w*h > 3840*2160 ||
+			w > glConfig.max_2d_texture_size || h > glConfig.max_2d_texture_size ) {
+			wanted = false;
+			tr.targets.failed = true;
+		} else {
+			scene_width = (tr.rotation&1) ? h : w;
+			scene_height = (tr.rotation&1) ? w : h;
+			wanted = true;
+		}
+	}
 
 	if( FBitSet( r_scene_scale.flags, FCVAR_CHANGED ))
 	{
@@ -217,8 +239,6 @@ void GL_CheckRenderTargets( void )
 		return;
 	}
 
-	int scene_width = Q_max( 1, Q_rint( width * scale ));
-	int scene_height = Q_max( 1, Q_rint( height * scale ));
 	int samples = GL_SceneTargetSamples();
 
 	if( GL_RenderTargetsActive( ) && tr.targets.scene.width == scene_width && tr.targets.scene.height == scene_height
@@ -258,6 +278,22 @@ void GL_CheckRenderTargets( void )
 	gEngfuncs.Con_Reportf( "%s: scene %dx%d (%dx MSAA), screen %dx%d\n", __func__, scene_width, scene_height, samples, width, height );
 
 	pglBindFramebuffer( GL_FRAMEBUFFER, tr.targets.screen.fbo );
+}
+
+void GL_CheckRenderTargets( void )
+{
+	const float raw = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_scene_size");
+	const int size = raw>=0 && raw<=16777215 ? (int)raw : 0;
+	GL_UpdateRenderTargets(size);
+	// Report what was actually allocated. Leave the HUD and touch space native.
+	int w,h;
+	GL_GetSceneTargetSize(&w,&h);
+	int live = 1;
+	if( !GL_Support(GL_FRAMEBUFFER_OBJECT_EXT) ) live = -1;
+	else if( size>1 && (w!=(size>>12) || h!=(size&4095)) ) live = -2;
+	else if( (w!=gpGlobals->width || h!=gpGlobals->height) && w<4096 && h<4096 ) live = w*4096+h;
+	if( gEngfuncs.pfnGetCvarPointer("z0h1xx3d_scene_live") && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_scene_live")!=live )
+		gEngfuncs.Cvar_SetValue("z0h1xx3d_scene_live",live);
 }
 
 static void GL_DrawTargetQuad( const gl_rendertarget_t *rt, int x, int y, int width, int height, GLint filter )

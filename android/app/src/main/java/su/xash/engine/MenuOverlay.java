@@ -3,6 +3,7 @@ package su.xash.engine;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Bitmap;
+import android.graphics.Matrix;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.content.SharedPreferences;
@@ -55,7 +56,11 @@ final class MenuOverlay {
     private static boolean isPaletteIndex(int key) {
         return (key>=44 && key<54) || (key>=59 && key<62);
     }
-    private final float[] edits = new float[63];
+    private final float[] edits = new float[65];
+    private int lastWidth=-1, lastHeight=-1, lastScene=-1, requestedSurface=0;
+    private int surfaceTicket;
+    private boolean fixedSurface;
+    private final Matrix inputScale = new Matrix();
     private int lastInterp=-1, lastRate=-1, lastLC=-1, lastNoInterp=-1;
     private boolean opened, playing, refresh = true;
     private volatile boolean destroyed, ready;
@@ -341,7 +346,7 @@ final class MenuOverlay {
         }
         @JavascriptInterface public void change(int key,float value) {
             synchronized(MenuOverlay.this) {
-                if(opened && key>=0 && key<edits.length && value>=0 && value<=(isPaletteIndex(key) ? 0xFFFFFF : 10000))
+                if(opened && key>=0 && key<edits.length && value>=0 && value<=((isPaletteIndex(key) || key==64) ? 0xFFFFFF : 10000))
                     edits[key]=value;
             }
         }
@@ -377,11 +382,83 @@ final class MenuOverlay {
         if(!destroyed && opened) panel.evaluateJavascript(js,null);
     }
 
+    // NanoGL has no separate scene buffer. SDL2 normalizes touch coordinates
+    // against the buffer size, while Android delivers events in view pixels.
+    private boolean forwardSurfaceTouch(View view,MotionEvent event) {
+        View.OnTouchListener sdl=(View.OnTouchListener)surface;
+        Rect frameRect=surface.getHolder().getSurfaceFrame();
+        int w=view.getWidth(),h=view.getHeight();
+        if(w<=0||h<=0||frameRect.isEmpty()||(frameRect.width()==w&&frameRect.height()==h))
+            return sdl.onTouch(view,event);
+        MotionEvent scaled=MotionEvent.obtain(event);
+        try {
+            inputScale.setScale(frameRect.width()/(float)w,frameRect.height()/(float)h);
+            scaled.transform(inputScale);
+            return sdl.onTouch(view,scaled);
+        } finally { scaled.recycle(); }
+    }
+
+    private void applySurfaceSize(int code) {
+        if(destroyed) return;
+        final int serial=++surfaceTicket;
+        if(code<=1) {
+            if(fixedSurface) {
+                surface.getHolder().setSizeFromLayout();
+                if(surface instanceof View.OnTouchListener)
+                    surface.setOnTouchListener((View.OnTouchListener)surface);
+                fixedSurface=false;
+            }
+            return;
+        }
+        final int w=code>>12,h=code&4095;
+        if(w<320||h<200||w<h||w*h>8294400) {
+            applySurfaceSize(1);
+            return;
+        }
+        try {
+            fixedSurface=true;
+            if(surface instanceof View.OnTouchListener)
+                surface.setOnTouchListener(this::forwardSurfaceTouch);
+            surface.getHolder().setFixedSize(w,h);
+            ui.postDelayed(() -> {
+                if(destroyed||serial!=surfaceTicket) return;
+                Rect r=surface.getHolder().getSurfaceFrame();
+                if(r.width()!=w||r.height()!=h) applySurfaceSize(1);
+            },2200);
+        } catch(RuntimeException ex) {
+            Log.w("MenuOverlay","Surface resize unavailable",ex);
+            applySurfaceSize(1);
+        }
+    }
+
+    private void reportSize(int width,int height,int scene) {
+        if(destroyed||!opened) return;
+        boolean full=scene==-3||scene==-1;
+        if(full) {
+            int w=surface.getWidth(),h=surface.getHeight();
+            if(w>0&&h>0) {
+                scene=width==w&&height==h ? 1 : (width<<12)|height;
+                width=w; height=h;
+            }
+        }
+        send("setResolution("+width+","+height+","+scene+","+full+")");
+    }
+
     synchronized float[] exchange(float[] values,long id,boolean active) {
         int n=edits.length;
         final int labelOffset = n + 36;
         final int timing = labelOffset + playerLabel.length;
-        if(!ready || destroyed || values.length != timing+4) return null;
+        if(!ready || destroyed || values.length != timing+7) return null;
+        int width=(int)values[timing+4],height=(int)values[timing+5],scene=(int)values[timing+6];
+        int request=(scene==-3||scene==-1) ? (int)(edits[64]>=0 ? edits[64] : values[64]) : 0;
+        if(request!=requestedSurface) {
+            requestedSurface=request;
+            ui.post(() -> applySurfaceSize(request));
+        }
+        if(opened && (refresh || width!=lastWidth || height!=lastHeight || scene!=lastScene)) {
+            lastWidth=width; lastHeight=height; lastScene=scene;
+            ui.post(() -> reportSize(width,height,scene));
+        }
         if(opened) {
             int ms=Math.round(values[timing]*1000f);
             int rate=Math.round(values[timing+1]);

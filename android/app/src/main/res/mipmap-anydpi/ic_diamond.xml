@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="50" android:viewportHeight="50">
+    <path android:fillColor="#66000000"
+        android:pathData="M1.5,26a23.5,23.5 0,1 0,47,0a23.5,23.5 0,1 0,-47,0Z"/>
+    <path android:fillColor="#19171C" android:strokeColor="#96FF2E43" android:strokeWidth="1.2"
+        android:pathData="M3.4,25a21.6,21.6 0,1 0,43.2,0a21.6,21.6 0,1 0,-43.2,0Z"/>
+    <path android:strokeColor="#21FFFFFF" android:strokeWidth="0.65"
+        android:pathData="M5.4,25a19.6,19.6 0,1 0,39.2,0a19.6,19.6 0,1 0,-39.2,0Z"/>
+    <!-- LogoButton uses a 24-unit mark centered on the 50-unit button. -->
+    <group android:translateX="10.84" android:translateY="10.84"
+        android:scaleX="1.18" android:scaleY="1.18">
+        <path android:strokeColor="#FFFF2E43" android:strokeWidth="3"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M12,3L21,12L12,21L3,12ZM9,12L15,12"/>
+    </group>
+</vector>

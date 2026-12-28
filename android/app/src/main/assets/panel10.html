@@ -147,6 +147,28 @@ input[type=range]{touch-action:pan-y}
 .picker input::-webkit-slider-thumb{box-shadow:0 0 0 2px #0007}
 .picker .btn{width:100%;height:31px;color:#ddd}
 .trail-note{font-size:12px;line-height:1.45;color:#aaa;margin:4px 0 6px}
+.points{padding:10px 0 4px;color:#ddd}
+.points small{float:right;font-size:11px;color:#a3a3a3}
+.point-grid,.res-grid,.axes,.keypad{display:grid;gap:5px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+.point-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.point-grid button{grid-column:span 2}
+.point-grid button:nth-child(n+4){grid-column:span 3}
+.point-grid button,#res-content button{min-height:34px;border-radius:5px;background:#202020;color:#ddd;border:1px solid #303030;font-size:12px}
+.point-grid button[aria-pressed=true],#res-content button[aria-pressed=true]{border-color:var(--a);background:#292426;color:#fff}
+.point-grid button[aria-pressed=true]::before{content:"";background:var(--a);display:inline-block;width:5px;height:5px;border-radius:50%;margin:0 4px 2px 0}
+#cols.settings{columns:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.res-status{color:#ddd;font-size:12px;min-height:25px;padding-top:2px}
+#res-content .res-native{display:flex;width:100%;align-items:center;justify-content:space-between;padding:0 10px}
+.res-native span{color:#bcbcbc;font-variant-numeric:tabular-nums}
+.res-label{margin-top:12px;color:#ddd}
+.axes small{display:block;color:#aaa;font-size:10px}
+#res-content .axes button{height:41px;font-size:14px}
+.keypad{grid-template-columns:repeat(3,minmax(0,1fr))}
+#res-content .keypad button{font-size:14px}
+#res-content .apply{background:var(--a);color:#fff}
+#res-content button:disabled{opacity:.36}
+#res-content .trail-note{margin-top:9px}
+@media(orientation:portrait){#cols.settings{display:block}}
 </style>
 </head>
 <body>
@@ -188,13 +210,15 @@ function setPlayerLabel(data){
 const t=(k,l,v=false)=>(S[k]=v,{k,l,t:'t'});
 const r=(k,l,v,min,max,u,need)=>(S[k]=v,{k,l,min,max,u,need,t:'r'});
 const s=(k,l,o)=>(S[k]=o[0],{k,l,o,t:'s'});
-const bone=['Head','Neck','Chest','Stomach','Pelvis'],who=['Enemies','Teammates','Everyone'];
+const bone=['Head','Neck','Chest','Stomach','Pelvis'],who=['Enemies','Teammates','Both'];
+const points=(k,v=1)=>(S[k]=v,{t:'points',k,def:v});
+S.resolution=0;
 S.steam='Unavailable';
 const rgb=(k,l,v)=>(S[k]=v,{k,l,t:'rgb',def:v});
 const tabs={
 Aim:['<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',{
- 'Aimbot':[t('aim','Enable aimbot'),r('afov','FOV',15,1,40,'%','aim'),r('smooth','Smoothness',4,1,20,'','aim'),t('nofire','Aim without firing'),t('avis','Visible only',true),s('at','Target',who),s('ap','Aim point',bone)],
- 'Silent aim':[t('sil','Enable silent aim'),r('sfov','FOV',30,1,40,'%','sil'),t('rage','Rage mode'),t('svis','Visible only',true),s('st','Target',who),s('sp','Aim point',bone)],
+ 'Aimbot':[t('aim','Enable aimbot'),r('afov','FOV',15,1,40,'%','aim'),r('smooth','Smoothness',4,1,20,'','aim'),t('nofire','Aim without firing'),t('avis','Visible only',true),s('at','Target',who),points('ap')],
+ 'Silent aim':[t('sil','Enable silent aim'),r('sfov','FOV',30,1,40,'%','sil'),t('rage','Rage mode'),t('svis','Visible only',true),s('st','Target',who),points('sp')],
  'Prediction':[t('pred','Enable prediction',true),r('lead','Lead',80,0,250,'ms','pred')]}],
 Visuals:['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',{
  'Player ESP':[t('esp','Enable ESP',true),t('box','Bounding box',true),s('style','Box style',['Full','Corners','Rounded']),t('outline','Box outline',true),t('fill','Box background',true),t('skel','Skeleton'),t('snap','Snap lines',true),t('nick','Nickname',true),t('dl','Distance labels',true),r('dist','Max distance',100,0,500,'m'),t('enemies','Show enemies',true),t('mates','Show teammates'),r('history','Last seen',750,0,1000,'ms')],
@@ -219,10 +243,11 @@ Movement:['<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>',{'Movement':[t('bhop','Bunny 
 Misc:['<path d="M5 12h.01M12 12h.01M19 12h.01"/>',{
  'Steam ID':[{t:'b'}],
  'Weapon':[t('recoil','No recoil'),r('scale','Recoil scale',100,0,200,'%','recoil'),t('spread','No spread (predicted)')],
- 'Triggerbot':[t('trig','Enable triggerbot'),s('tb','Trigger bone',bone),r('rep','Interval',120,40,500,'ms','trig')],
+ 'Triggerbot':[t('trig','Enable triggerbot'),s('tt','Target',who),points('tb',4),r('rep','Interval',120,40,500,'ms','trig')],
  'Effects':[t('flash','No flash'),t('smoke','No smoke')]}],
 Settings:['<path d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4"/>',{
- 'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])]}]
+ 'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])],
+ 'Resolution':[{k:'resolution',t:'res'}]}]
 };
 let editing='';
 const hex=v=>'#'+(v&0xffffff).toString(16).padStart(6,'0').toUpperCase();
@@ -254,7 +279,68 @@ function setTiming(ms,rate,lc,off){
  timingText=(off?'Interpolation off':'ex_interp '+(ms/1000).toFixed(3))+' · '+rate+' updates/s · cl_lc '+lc;
  if($('timing-status'))$('timing-status').textContent=timingText;
 }
+function pointButtons(o){
+ const selected=S[o.k];
+ return '<div class="points"><div>Aim points <small>Closest to crosshair</small></div><div class="point-grid">'+bone.map((label,i)=>
+  '<button data-points="'+o.k+'" data-bit="'+(1<<i)+'" aria-pressed="'+!!(selected&(1<<i))+'">'+label+'</button>'
+ ).join('')+'</div></div>';
+}
+const modes=[[800,600],[960,540],[1024,768],[1280,720],[1600,900],[1920,1080]];
+let nativeWidth=0,nativeHeight=0,liveSize=0,axis=0,draft=null,replaceDigit=true;
+const sizeText=(w,h)=>w+' × '+h;
+const sceneDims=code=>code>1?[code>>12,code&4095]:[nativeWidth,nativeHeight];
+let fullSurface=false;
+function setResolution(w,h,live,full=false){
+ fullSurface=full;
+ nativeWidth=w;nativeHeight=h;liveSize=live;
+ if($('res-content'))$('res-content').innerHTML=resolutionPanel();
+}
+function resolutionPanel(){
+ const native=sizeText(nativeWidth,nativeHeight);
+ const failed=liveSize===-2;
+ let status=liveSize===0?'Waiting for renderer':liveSize===-1?'Native only on this renderer':failed?'Unsupported size · using native':'Rendering at '+sizeText(...sceneDims(liveSize));
+ const current=S.resolution||1;
+ let html='<div class="res-status" role="status">'+status+'</div>';
+ html+='<button class="res-native" data-res="1" aria-pressed="'+(current===1&&liveSize===1)+'">Native <span>'+native+'</span></button>';
+ html+='<div class="res-grid">'+modes.map(([w,h])=>{
+  const code=w*4096+h;
+  return '<button data-res="'+code+'" aria-pressed="'+(current===code&&!failed)+'">'+sizeText(w,h)+'</button>';
+ }).join('')+'</div>';
+ const values=draft||sceneDims(current);
+ html+='<div class="res-label">Custom resolution</div><div class="axes">'+['Width','Height'].map((label,i)=>
+  '<button data-axis="'+i+'" aria-pressed="'+!!(draft&&axis===i)+'"><small>'+label+'</small>'+(values[i]||'–')+'</button>'
+ ).join('')+'</div>';
+ if(draft){
+  const valid=(!fullSurface||+draft[0]>=+draft[1])&&+draft[0]>=320&&+draft[1]>=200&&+draft[0]<=4095&&+draft[1]<=4095&&draft[0]*draft[1]<=8294400;
+  html+='<div class="keypad">'+['1','2','3','4','5','6','7','8','9','Clear','0','⌫'].map(d=>'<button data-digit="'+d+'">'+d+'</button>').join('')+'</div>';
+  html+='<div class="res-grid"><button data-cancel-size="1">Cancel</button><button class="apply" data-apply-size="1" '+(valid?'':'disabled')+'>Apply</button></div>';
+  if(!valid&&fullSurface&&+draft[0]<+draft[1])html+='<p class="trail-note">Use a landscape size for this renderer.</p>';
+  else if(!valid)html+='<p class="trail-note">Minimum 320 × 200. Up to 4095 per side and 8.29 million pixels.</p>';
+ }
+ return html+'<p class="trail-note">'+(fullSurface?'This renderer scales the whole game, including the HUD.':'Changes the 3D scene only. HUD and touch controls stay at native resolution.')+'</p>';
+}
+function handleSize(d){
+ if(d.res || d.applySize){
+  const code=d.res?+d.res:(+draft[0]*4096 + +draft[1]);
+  S.resolution=code;save('resolution');draft=null;
+ }else if(d.axis!==undefined){
+  if(!draft)draft=sceneDims(S.resolution).map(String);
+  axis=+d.axis;replaceDigit=true;
+ }else if(d.digit!==undefined&&draft){
+  const key=d.digit;
+  if(key==='Clear')draft[axis]='';
+  else if(key==='⌫')draft[axis]=draft[axis].slice(0,-1);
+  else draft[axis]=((replaceDigit?'':draft[axis])+key).replace(/^0+/,'').slice(0,4);
+  replaceDigit=false;
+ }else if(d.cancelSize)draft=null;
+ else return false;
+ $('res-content').innerHTML=resolutionPanel();
+ if(d.axis!==undefined)$('res-content').querySelector('.keypad').scrollIntoView({block:'nearest'});
+ return true;
+}
 function row(o){
+ if(o.t==='points')return pointButtons(o);
+ if(o.t==='res')return '<div id="res-content">'+resolutionPanel()+'</div>';
  if(o.t==='timingInfo')return `<p id="timing-status" class="trail-note">${timingText}</p><p class="trail-note">Requests lag compensation and at least 100 updates/s. Turn off to restore your previous settings.</p>`;
  if(o.t==='rgb')return picker(o);
  if(o.t==='hint')return '<p class="trail-note">Trail shows past positions. The server decides which hits count.</p>';
@@ -275,7 +361,7 @@ function row(o){
  return `<div class="field"><div><span>${o.l}</span><output>(${S[o.k]}${o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
 }
 let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
-const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing"];
+const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing", "tt", "resolution"];
 const controls=[];Object.values(tabs).forEach(t=>Object.values(t[1]).forEach(rows=>controls.push(...rows)));
 let waiting=false,keyTimer=0,keyLabel='',keyStatus='';
 function keyDone(message){
@@ -302,6 +388,7 @@ function receive(values,steam,active,copy,generated='',result=0){
  for(const o of controls){
   const i=keys.indexOf(o.k);if(i<0)continue;
   const v=values[i];
+  if(o.t==='points'){S[o.k]=(v&31)||o.def;continue}
   S[o.k]=o.t==='s'?(o.o[v-(o.k==='style'?1:0)]||o.o[0]):o.t==='t'?!!v:Math.round(v*(o.k==='history'?1000:o.k==='scale'?100:1));
  }
  render();fit();
@@ -333,6 +420,7 @@ function nav(){
 }
 let last='Aim';
 function render(){
+ $('cols').classList.toggle('settings',cur==='Settings');
  $('cols').classList.toggle('visual',cur==='Visuals');
  const visible=cur==='Visuals'&&O['ESP preview']!==false;
  if(!visible)failed=false;
@@ -353,6 +441,7 @@ function fit(){
  w.style.transform='translate(-50%,-50%) scale('+scale+')';
 }
 function openPanel(){
+ draft=null;
  const w=$('wrap');
  w.style.display='grid';$('open').style.display='none';
  resetPreview();
@@ -368,6 +457,12 @@ document.onclick=e=>{
  document.querySelectorAll('.dd.open').forEach(x=>{if(x!=inside)x.classList.remove('open')});
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
+ if(d.points){
+  const mask=S[d.points]^(+d.bit);
+  if(mask){S[d.points]=mask;save(d.points);b.setAttribute('aria-pressed',!!(mask&+d.bit))}
+  return;
+ }
+ if(handleSize(d))return;
  if(d.paint){
   const y=b.getBoundingClientRect().top;
   editing=editing===d.paint?'':d.paint;render();
@@ -384,7 +479,7 @@ document.onclick=e=>{
   else if(!inline){failed=false;render()}return
  }
  if(d.val){const k=b.closest('.dd').dataset.k;S[k]=d.val;save(k);render();return}
- if(d.tab){cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
+ if(d.tab){draft=null;cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
  else if(d.part){part=d.part;O[part]=true;render();$('c-'+part).scrollIntoView({block:'nearest'})}
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
  else if(d.card){O[d.card]=O[d.card]===false;render()}
