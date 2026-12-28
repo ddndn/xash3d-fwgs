@@ -288,6 +288,17 @@ void Cheat_AndroidFrame( void )
 }
 #endif
 
+static int Cheat_ModelTeam( int index )
+{
+	const char *m = cl.players[index - 1].model;
+	if( !m[0] ) return 0;
+	if( !Q_stricmp( m, "urban" ) || !Q_stricmp( m, "gsg9" ) || !Q_stricmp( m, "sas" )
+		|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" ) || !Q_stricmp(m,"spetsnaz")) return 2;
+	if( !Q_stricmp( m, "terror" ) || !Q_stricmp( m, "leet" )
+		|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" ) || !Q_stricmp(m,"militia")) return 1;
+	return 0;
+}
+
 static int Cheat_Team( int index )
 {
 	if( index <= 0 || index > cl.maxclients ) return 0;
@@ -301,15 +312,20 @@ static int Cheat_Team( int index )
 	}
 
 	// Compatibility fallback for non-CS client DLLs that lack this optional export.
-	{
-		const char *m = cl.players[index - 1].model;
-		if( !m || !m[0] ) return 0;
-		if( !Q_stricmp( m, "urban" ) || !Q_stricmp( m, "gsg9" ) || !Q_stricmp( m, "sas" )
-			|| !Q_stricmp( m, "gign" ) || !Q_stricmp( m, "vip" ) || !Q_stricmp(m,"spetsnaz")) return 2;
-		if( !Q_stricmp( m, "terror" ) || !Q_stricmp( m, "leet" )
-			|| !Q_stricmp( m, "arctic" ) || !Q_stricmp( m, "guerilla" ) || !Q_stricmp(m,"militia")) return 1;
-	}
-	return 0;
+	return Cheat_ModelTeam(index);
+}
+
+// Keep the HUD team authoritative. A zero can mean TeamInfo is still pending.
+static int Cheat_DisplayTeam( int slot )
+{
+	if( slot < 1 || slot > cl.maxclients ) return 0;
+	int team = clgame.dllFuncs.pfnGetPlayerTeam ? clgame.dllFuncs.pfnGetPlayerTeam(slot) : 0;
+	if( team ) return team;
+	const cl_entity_t *ent = CL_GetEntityByIndex(slot);
+	if( ent && ent->curstate.messagenum == cl.validsequence &&
+		(ent->curstate.team == 1 || ent->curstate.team == 2) )
+		return ent->curstate.team;
+	return Cheat_ModelTeam(slot);
 }
 
 
@@ -2719,16 +2735,16 @@ static cl_entity_t *Cheat_VisualPlayer( int i, int *counts, int *team )
 	cl_entity_t *me = CL_GetEntityByIndex(self), *e = CL_GetEntityByIndex(i);
 	int t;
 	if( !me || !e || !e->player ) t = -1;
-	else if( csVisualTeam ) t = csVisualTeam(i);
-	else if( e->curstate.messagenum < me->curstate.messagenum ) t = -2;
+	else if( e->curstate.messagenum != cl.validsequence ) t = -2;
 	else if( e->curstate.spectator || (e->curstate.effects & EF_NODRAW) ) t = -3;
 	else if( csIsDead && csIsDead(i) ) t = -4;
-	else t = Cheat_Team(i);
+	else if( csVisualTeam && !csIsDead && csVisualTeam(i)==-4 ) t = -4;
+	else t = Cheat_DisplayTeam(i);
 	if( t != 1 && t != 2 ) {
 		counts[t >= -4 && t < 0 ? -t : 5]++;
 		return NULL;
 	}
-	if( !z0h1xx3d_esp_teammates.value && t == Cheat_Team(self) ) {
+	if( !(t == Cheat_DisplayTeam(self) ? z0h1xx3d_esp_teammates.value : z0h1xx3d_esp_enemies.value) ) {
 		counts[6]++;
 		return NULL;
 	}
@@ -2755,7 +2771,16 @@ static void Cheat_DrawWorld( void )
 	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
 	int counts[11] = {0};
 	unsigned char live[MAX_CLIENTS+1] = {0};
-	if( csOverlayV8 ) csOverlayV8(eye,live,MAX_CLIENTS,counts);
+	const qboolean clientOverlay = csFrameOverlay || csOverlayV8;
+	if( csFrameOverlay )
+	{
+		unsigned char teams[MAX_CLIENTS+1] = {0};
+		for( int i = 1; i <= cl.maxclients && i <= MAX_CLIENTS; ++i )
+			teams[i] = (unsigned char)Cheat_DisplayTeam(i);
+		// validsequence identifies the last complete entity packet on both protocols.
+		csFrameOverlay(eye,live,MAX_CLIENTS,counts,cl.validsequence,teams);
+	}
+	else if( csOverlayV8 ) csOverlayV8(eye,live,MAX_CLIENTS,counts);
 	else if( csDrawHUDBoxes ) csDrawHUDBoxes(eye);
 
 	old_ox = menu.ox;
@@ -2769,11 +2794,11 @@ static void Cheat_DrawWorld( void )
 	for( int i = 1; i <= cl.maxclients; i++ )
 	{
 		int team = 0;
-		if( csOverlayV8 ) {
+		if( clientOverlay ) {
 			if( CL_IsPlayerSlotActive(i) ) counts[0]++;
 			if( !live[i] || !z0h1xx3d_skeleton.value ) continue;
 		}
-		cl_entity_t *e = csOverlayV8 ? CL_GetEntityByIndex(i) : Cheat_VisualPlayer( i, counts, &team );
+		cl_entity_t *e = clientOverlay ? CL_GetEntityByIndex(i) : Cheat_VisualPlayer( i, counts, &team );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
 		vec3_t distance_vec;
 		float distance_m;
@@ -2783,7 +2808,7 @@ static void Cheat_DrawWorld( void )
 		// GoldSrc world units are inches; the UI range is expressed in meters.
 		VectorSubtract( e->origin, eye, distance_vec );
 		distance_m = VectorLength( distance_vec ) * 0.0254f;
-		if( !csOverlayV8 && max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
+		if( !clientOverlay && max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
 
 		if( z0h1xx3d_skeleton.value )
 		{
@@ -2801,7 +2826,7 @@ static void Cheat_DrawWorld( void )
 					Cheat_Line(SX(ax),SY(ay),SX(dx),SY(dy),1.6f*ui_s,224,245,255,245);
 			}
 		}
-		if( csOverlayV8 ) continue;
+		if( clientOverlay ) continue;
 		counts[8]++;
 		float half = e->curstate.usehull ? 18.0f : 36.0f; // ducking
 		VectorCopy( e->origin, top );
@@ -2822,7 +2847,7 @@ static void Cheat_DrawWorld( void )
 		if( team == 1 ) { r = 255; g = 76; b = 76; }
 		if( !Cheat_AimPoint( i, (int)z0h1xx3d_aim_bone.value, head ))
 			VectorCopy( e->origin, head ); // box color only
-		if(( !team || team != Cheat_Team( cl.playernum + 1 ))
+		if(( !team || team != Cheat_DisplayTeam( cl.playernum + 1 ))
 			&& ( Cheat_Visible( eye, head ) || Cheat_Visible( eye, e->origin )))
 		{ r = 52; g = 235; b = 120; }
 
@@ -2897,8 +2922,8 @@ static void Cheat_DrawWorld( void )
 		static double next;
 		if( cl.time >= next || cl.time + 1.1 < next ) {
 			next = cl.time + 1.0;
-			Con_Printf("ESP %s linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d filtered=%d range=%d projection=%d boxes=%d last=%d\n",
-				csOverlayV8 ? "V10" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
+			Con_Printf("ESP %s %s frame=%d linked=%d empty=%d stale=%d hidden=%d dead=%d unassigned=%d filtered=%d range=%d projection=%d boxes=%d last=%d\n",
+				COM_IsGoldSrcProtocol(cls.net_protocol) ? "GoldSrc" : "Xash3D", csFrameOverlay ? "FrameV1" : csOverlayV8 ? "V8" : csDrawHUDBoxes ? "legacy-estimate" : (csVisualTeam ? "HUD" : "fallback"), cl.validsequence, counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],counts[6],counts[7],counts[8],counts[9],counts[10]);
 		}
 	}
 	menu.ox = old_ox;
