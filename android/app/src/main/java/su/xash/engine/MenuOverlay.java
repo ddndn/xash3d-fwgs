@@ -57,7 +57,7 @@ final class MenuOverlay {
     private volatile int preview;
     private int action, failures, generation;
     private final Runnable nextCapture = this::capture;
-    private int lastSuffix = -1;
+    private String lastDisplay = "";
     private long lastId;
     private int lastAccent;
     private float downX, downY, startX, startY;
@@ -372,10 +372,20 @@ final class MenuOverlay {
 
     synchronized float[] exchange(float[] values,long id,boolean active) {
         int n=edits.length;
-        if(!ready || destroyed || values.length!=n+5) return null;
-        final int suffix = (int)values[n+3], keyResult = (int)values[n+4];
-        if(playing!=active || id!=lastId || suffix!=lastSuffix || keyResult!=0) refresh=true;
-        lastSuffix = suffix;
+        if(!ready || destroyed || values.length!=n+36) return null;
+        final int keyResult = (int)values[n+3];
+        String display = "";
+        if (values[n+4] != 0) {
+            char[] hex = new char[32];
+            for (int i=0; i<hex.length; ++i) {
+                hex[i] = (char)values[n+4+i];
+                if (Character.digit(hex[i],16)<0) { hex = null; break; }
+            }
+            if (hex != null) display = new String(hex);
+        }
+        final String shown = display;
+        if(playing!=active || id!=lastId || !shown.equals(lastDisplay) || keyResult!=0) refresh=true;
+        lastDisplay = shown;
         playing=active; lastId=id;
         if(!active && preview!=0) {
             if(preview==2) ui.post(() -> hidePanel(0));
@@ -396,7 +406,7 @@ final class MenuOverlay {
             refresh=false;
             String snapshot=Arrays.toString(Arrays.copyOf(values,n));
             String steam=id==0?"Unavailable":new java.math.BigInteger(Long.toHexString(id),16).toString();
-            ui.post(() -> send("receive("+snapshot+",'"+steam+"',"+active+","+(Build.VERSION.SDK_INT>=26)+","+suffix+","+keyResult+")"));
+            ui.post(() -> send("receive("+snapshot+",'"+steam+"',"+active+","+(Build.VERSION.SDK_INT>=26)+",'"+shown+"',"+keyResult+")"));
         }
         if(action!=0) refresh=true;
         action=0;

@@ -260,31 +260,20 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_chams_shade, 0, 1 },
 	};
 	enum { N = sizeof(map)/sizeof(map[0]) };
-	float data[N+5];
+	float data[N+36];
 	uint64_t id = 0;
 	const int active = cls.state == ca_active && !cls.spectator && cl.local.health > 0 && !cl.intermission;
 	if( cls.state == ca_active && COM_IsGoldSrcProtocol(cls.net_protocol) )
 		for(int i=0;i<8;i++) id |= ((uint64_t)cls.steamid[i]) << (8*i);
 	for(int i=0;i<N;i++) data[i] = map[i].var->value;
 	data[N] = data[N+1] = data[N+2] = 0;
-	// Send only a masked suffix for the settings display, never the full key.
+	// Pass the displayed hex digits losslessly through the existing float bridge.
 	const char *local = z0h1xx3d_steam_id.string;
-	int suffix = *local ? -2 : -1;
+	data[N+3] = menuKeyResult;
+	memset( data + N + 4, 0, 32 * sizeof( float ) );
 	if( Q_strlen( local ) == 32 )
-	{
-		suffix = 0;
-		for( int i = 28; i < 32; ++i )
-		{
-			const char c = local[i];
-			if( c >= '0' && c <= '9' ) suffix = suffix * 16 + c - '0';
-			else if( c >= 'a' && c <= 'f' ) suffix = suffix * 16 + c - 'a' + 10;
-			else if( c >= 'A' && c <= 'F' ) suffix = suffix * 16 + c - 'A' + 10;
-			else { suffix = -2; break; }
-		}
-	}
-	data[N+3] = suffix;
-	data[N+4] = menuKeyResult;
-	overlayAvailable = Android_MenuExchange(data,N+5,id,active) != 0;
+		for( int i = 0; i < 32; ++i ) data[N+4+i] = (unsigned char)local[i];
+	overlayAvailable = Android_MenuExchange(data,N+36,id,active) != 0;
 	menuKeyResult = KEY_IDLE;
 	overlayOpen = overlayAvailable && data[N] == 1;
 	int preview = overlayAvailable && active && data[N+1] == 1;

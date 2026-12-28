@@ -122,7 +122,7 @@ input[type=range]{touch-action:pan-y}
 .rg button:last-child,header>b{margin-left:8px}
 }
 .id-panel{display:grid;gap:6px;color:#aaa;font-size:12px}
-.id-panel strong{font-size:14px;color:#fafafa;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.id-panel strong{font-size:14px;color:#fafafa;font-variant-numeric:tabular-nums;word-break:break-all;font-family:monospace}
 .id-panel #local-key{color:var(--a)}
 .id-panel .actions button{height:42px;font-size:14px;font-weight:700;touch-action:manipulation}
 .id-panel .actions button:active{background:#333}
@@ -153,13 +153,13 @@ Visuals:['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12
  'World':[t('chams','Glowing chams'),t('shade','Shaded models'),t('wep','Weapon / C4 / VIP',true),t('circ','FOV circles',true)]}],
 Movement:['<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>',{'Movement':[t('bhop','Bunny hop'),t('third','Third person')]}],
 Misc:['<path d="M5 12h.01M12 12h.01M19 12h.01"/>',{
- 'Local Steam ID':[{t:'b'}],
+ 'Steam ID':[{t:'b'}],
  'Weapon':[t('recoil','No recoil'),r('scale','Recoil scale',100,0,200,'%','recoil'),t('spread','No spread (predicted)')],
  'Triggerbot':[t('trig','Enable triggerbot'),s('tb','Trigger bone',bone),r('rep','Interval',120,40,500,'ms','trig')],
  'Effects':[t('flash','No flash'),t('smoke','No smoke')]}],
 Settings:['<path d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4"/>',{
  'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])],
- 'Local Steam ID':[{t:'b'}]}]
+ 'Steam ID':[{t:'b'}]}]
 };
 function row(o){
  if(o.t=='p'){
@@ -167,11 +167,11 @@ function row(o){
   return `<div id="stage"><span class="state">${status}</span><img id="live" alt="Live player preview"></div><div class="actions"><button class="btn ${inline?'on':''}" data-live="card" ${playing&&canCopy?'':'disabled'}>${failed?'Retry live':'Live'}</button><button class="btn" data-live="full" ${playing?'':'disabled'}>Third person</button></div><div id="note">${playing&&!S.esp?'Enable ESP to show the overlay.':inline?'Live · your player':''}</div>`;
  }
  if(o.t=='b')return `<div class="id-panel">
-  <span>Session Steam ID</span><strong id="session-id">${S.steam}</strong>
-  <span>Local setting</span><strong id="local-key">${keyLabel}</strong>
+  <span>${keyLabel?'Generated ID':'Session Steam ID'}</span>
+  <strong id="local-key" aria-live="polite">${keyLabel||S.steam}</strong>
   <div class="actions"><button class="btn on" data-id="r" ${waiting?'disabled':''}>Random</button><button class="btn" data-id="c" ${waiting?'disabled':''}>Clear</button></div>
   <span id="key-status" role="status">${keyStatus}</span>
-  <span>These buttons only change the local setting. Your active Steam ID stays the same.</span>
+
  </div>`;
  if(o.need&&!S[o.need])return '';
  if(o.t=='t')return `<label class="chk"><input type="checkbox" class="sw" data-k="${o.k}" ${S[o.k]?'checked':''}>${o.l}</label>`;
@@ -181,7 +181,7 @@ function row(o){
 let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
 const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade"];
 const controls=[];Object.values(tabs).forEach(t=>Object.values(t[1]).forEach(rows=>controls.push(...rows)));
-let waiting=false,keyTimer=0,keyLabel='Loading…',keyStatus='';
+let waiting=false,keyTimer=0,keyLabel='',keyStatus='';
 function keyDone(message){
  clearTimeout(keyTimer);waiting=false;keyStatus=message;
  if($('key-status'))$('key-status').textContent=message;
@@ -198,9 +198,9 @@ function requestKey(choice){
   if(!host||!host.idAction(choice))keyDone('Menu busy. Try again.');
  }catch(e){keyDone('Engine connection unavailable.')}
 }
-function receive(values,steam,active,copy,suffix=-1,result=0){
- keyLabel=suffix===-1?'Automatic':suffix<0?'Custom':'Custom · …'+('0000'+suffix.toString(16)).slice(-4);
- if(result)keyDone(['','New local key generated.','Local setting cleared.','Already automatic.','Local setting unchanged.'][result]||'Unknown result.');
+function receive(values,steam,active,copy,generated='',result=0){
+ keyLabel=/^[a-f0-9]{32}$/i.test(generated)?generated:'';
+ if(result)keyDone(['','New ID generated.','Cleared.','Already clear.','ID unchanged.'][result]||'Unknown result.');
  playing=active;canCopy=copy;S.steam=steam;
  if(!active){stopLive();failed=false;}
  for(const o of controls){
