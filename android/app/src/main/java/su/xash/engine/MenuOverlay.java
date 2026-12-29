@@ -354,6 +354,20 @@ final class MenuOverlay {
         @JavascriptInterface public boolean storeProfiles(boolean themes, String data, String startup) {
             return !destroyed && opened && GraphicsSettings.updateCollection(activity, themes, data, startup);
         }
+        @JavascriptInterface public void shareProfile(String json) {
+            if (!opened || destroyed || json == null || json.length() > 16384) return;
+            ui.post(() -> {
+                if (destroyed || activity.isFinishing()) return;
+                android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(android.content.Intent.EXTRA_TEXT, json);
+                try {
+                    activity.startActivity(android.content.Intent.createChooser(send, "Share V4 config"));
+                } catch (android.content.ActivityNotFoundException unavailable) {
+                    copyDisplay(json);
+                }
+            });
+        }
         @JavascriptInterface public void copyDisplay(String json) {
             if (!opened || destroyed || json==null || json.length()>16384) return;
             ui.post(() -> {

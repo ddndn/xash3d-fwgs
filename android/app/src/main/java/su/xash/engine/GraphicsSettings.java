@@ -185,7 +185,19 @@ public final class GraphicsSettings {
                 String name = names.next();
                 if (name.trim().isEmpty() || name.length() > 48) return false;
                 JSONObject values = source.getJSONObject(name);
-                put(result, name, normalize(values, themes));
+                JSONObject profile = normalize(values, themes);
+                JSONObject menu = values.optJSONObject("menu");
+                if (!themes && menu != null) {
+                    JSONObject numbers = new JSONObject();
+                    Iterator<String> keys = menu.keys();
+                    while (keys.hasNext()) {
+                        String k = keys.next();
+                        if (k.matches("[a-z_]{1,32}") && menu.opt(k) instanceof Number)
+                            put(numbers, k, menu.opt(k));
+                    }
+                    put(profile, "menu", numbers);
+                }
+                put(result, name, profile);
             }
             SharedPreferences.Editor editor = prefs(c).edit();
             editor.putString(themes ? "themes" : "profiles", result.toString());

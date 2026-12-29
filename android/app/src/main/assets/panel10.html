@@ -169,7 +169,17 @@ input[type=range]{touch-action:pan-y}
 #res-content button:disabled{opacity:.36}
 #res-content .trail-note{margin-top:9px}
 @media(orientation:portrait){#cols.settings{display:block}}
- .logo{position:relative}.logo:after{content:'V4.6';position:absolute;right:12px;font-size:11px;font-weight:700;letter-spacing:.6px}
+footer small{color:#96969a;font-weight:600;flex:none}
+#wrap #cols.custom,#cols.config{display:block;columns:1}
+#cols.custom .card{margin-bottom:7px}
+.mgr .dd,.colors{margin:8px 0}
+.mgr .dd button,.colors .dd-btn{width:100%;margin:0;text-align:left;overflow-wrap:anywhere;padding:9px}
+.mgr .dd-list>div{max-height:135px;overflow-y:auto}
+.mgr .dd:not(.open) .dd-list,.colors:not(.open) .dd-list{display:none}
+.mgr .dd.open .dd-list,.colors.open .dd-list{display:block}
+.mgr .dd-btn,.colors .dd-btn{display:flex;justify-content:space-between;align-items:center}
+.mgr .opt i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+.mgr p{margin:12px 0 4px}
 #nav{min-height:0}.nav[data-tab="Customizations"]{color:var(--a);font-size:13px}
 #nav .subs{max-height:none}
 .v4link{display:flex;justify-content:space-between;align-items:center;width:100%;background:#232323;margin:6px 0;padding:11px 9px;border-radius:5px;color:#fff;font-size:13px;text-align:left}
@@ -193,7 +203,7 @@ input[type=range]{touch-action:pan-y}
 </head>
 <body>
 <div id="wrap">
- <aside><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12zM9 12h6"/></svg></div><div id="nav"></div><footer><i aria-hidden="true"></i><span id="player-name" dir="auto">Player</span></footer></aside>
+ <aside><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12zM9 12h6"/></svg></div><div id="nav"></div><footer><small>V4</small><i aria-hidden="true"></i><span id="player-name" dir="auto">Player</span></footer></aside>
  <main><header><span id="title"></span>›<b id="crumb"></b><button id="x" aria-label="Close">×</button></header><div id="v4message" role="status"></div><div id="page"><div id="cols"></div></div></main>
 </div>
 <button id="open">Open menu</button>
@@ -277,7 +287,7 @@ tabs.Customizations=['<path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circl
  'Indicators':displayGroup([t('fps','FPS'),t('ping','Ping'),t('speed','Speed'),rgb('hud_rgb','Text color',0xffffff),s('hud_pos','Position',['Top left','Top right','Bottom left','Bottom right']),r('hud_scale','Text scale',100,75,150,'%'),t('training','Local movement graph')]),
  'Rainbow':displayGroup([t('rainbow_menu','Menu'),t('rainbow_world','Scene tint'),t('rainbow_cross','Crosshair'),t('rainbow_guide','FOV circle'),r('guide_size','Fallback circle',30,10,40,'%'),r('rainbow_speed','Cycle speed',100,20,300,'%')]),
  'Theme':displayGroup([rgb('accent','Accent',0xff2e43),rgb('background','Background',0x151821),rgb('surface','Cards',0x242936),rgb('text','Text',0xf0f2f8),r('menu_opacity','Opacity',100,80,100,'%'),{t:'manager',book:1}]),
- 'Configs':[{t:'manager',book:0}],
+
  'Player appearance':displayGroup([t('model_spin','Third-person spin'),r('spin_speed','Speed',90,15,360,'°/s'),s('spin_direction','Direction',['Clockwise','Counterclockwise']),{t:'v4note',l:'Cosmetic rotation. Enable Third person in Movement.'}]),
  'Model colors':displayGroup([t('model_tint','Override visible tint'),rgb('model_rgb','Override color',0x50d6ae)]),
  'ESP colors':tabs.Visuals[1]['ESP colors']
@@ -287,6 +297,9 @@ tabs.Customizations[1]['Model colors'].push(...tabs.Visuals[1].Chams.splice(2));
 tabs.Customizations[1].Theme.unshift(tabs.Settings[1].Menu[0]);
 
 delete tabs.Settings;
+tabs.Misc[1]['Player appearance']=tabs.Customizations[1]['Player appearance'];
+delete tabs.Customizations[1]['Player appearance'];
+tabs.Config=['<path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/>',{'Config manager':[{t:'manager',book:0}]}];
 function foldCustom(name){
  editing='';
  for(const k of Object.keys(tabs.Customizations[1])) O[k]=k===name;
@@ -310,10 +323,26 @@ function readBooks(){
  }catch(e){books=[{},{}];startup=''}
 }
 function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+let chosen='',removeName='',notice='';
+function drop(label,options,extra=''){
+ return '<div class="dd '+extra+'"><button class="dd-btn" data-dd="1"><span>'+esc(label)+'</span><i class="arr"></i></button><div class="dd-list"><div>'+options+'</div></div></div>';
+}
+function configs(){
+ const names=Object.keys(books[0]);
+ if(!names.includes(chosen))chosen=names[0]||'';
+ if(!names.includes(removeName))removeName='';
+ const pick=(what,label)=>drop(label,names.map((v,i)=>'<button class="opt" data-pick="'+what+'" data-index="'+i+'">'+esc(v)+'</button>').join(''));
+ const act=(a,l,name='')=>'<button data-book="0" data-do="'+a+'" data-idx="'+names.indexOf(name)+'">'+(confirmAction==='0'+a+names.indexOf(name)?'Confirm '+l.toLowerCase():l)+'</button>';
+ return '<div class="mgr">'+act('create','Create config')+act('import','Paste config')+
+ (chosen?'<p>Saved configs</p>'+pick('load',chosen)+act('load','Load',chosen)+act('save','Update',chosen)+act('share','Share config',chosen)+
+ '<p>Delete a config</p>'+pick('delete',removeName||'Select a config')+(removeName?act('delete','Delete',removeName):''):'<p>No configs saved yet.</p>')+
+ '<p>Restore defaults and switch all options off</p>'+act('reset','Reset all')+'<p role="status">'+esc(notice)+'</p></div>';
+}
 function manager(n){
+ if(!n)return configs();
  const cmd=(id,label,i=-1)=>'<button data-do="'+id+'" data-book="'+n+'" data-idx="'+i+'">'+label+'</button>';
  let html='<div class="mgr">';
- if(n)html+='<div class="swatches">'+Object.entries(presets).map(([k,v])=>'<button data-preset="'+k+'"><i style="background:'+hex(v[0])+'"></i>'+k+'</button>').join('')+'</div>';
+ html+=drop('Theme presets',Object.entries(presets).map(([k,v])=>'<button class="opt" data-preset="'+k+'"><i style="background:'+hex(v[0])+'"></i>'+k+'</button>').join(''));
  if(editBook===n){
   html+='<strong>'+esc(draftName||'Name')+'</strong><div class="letters">'+Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789').map(c=>cmd('type',c)).join('')+'</div>'+cmd('space','Space')+cmd('erase','⌫')+cmd('done','Save')+cmd('cancel','Cancel');
  }else{
@@ -342,16 +371,30 @@ function valuesFor(n,source){
 }
 function snapshot(n,src){
  const out={};for(const o of displayFields)out[o.k]=o.t==='s'?o.o.indexOf(src[o.k]):Number(src[o.k]);
- return valuesFor(n,out);
+ const profile=valuesFor(n,out);
+ if(!n){
+  profile.menu={};
+  for(const o of controls)if(keys.includes(o.k))
+   profile.menu[o.k]=o.t==='s'?o.o.indexOf(src[o.k]):Number(src[o.k]);
+ }
+ return profile;
 }
 function useValues(n,source){
- const values=valuesFor(n,source);
+ const values=valuesFor(n,source),updates=[];
+ if(!n&&source.menu)for(const o of controls){
+  if(!keys.includes(o.k)||!Object.prototype.hasOwnProperty.call(source.menu,o.k))continue;
+  const v=source.menu[o.k],min=o.t==='points'?1:o.min||0;
+  const max=o.t==='points'?31:o.t==='s'?o.o.length-1:o.t==='rgb'?16777215:o.t==='t'?1:o.max;
+  if(!Number.isInteger(v)||v<min||v>max)throw Error('Invalid setting '+o.k);
+  updates.push([o.k,o.t==='s'?o.o[v]:o.t==='t'?!!v:v]);
+ }
  if(!host.applyDisplay(JSON.stringify(values)))throw Error('Save failed');
  Object.assign(displayData,values);
  for(const o of displayFields)if(o.k in values){
   const v=values[o.k]; S[o.k]=o.t==='s'?o.o[v]:o.t==='t'?!!v:v;
  }
- render();
+ for(const [k,v] of updates){S[k]=v;save(k)}
+ render();fit();
 }
 function manage(d,label){
  if(!flushDisplay())return;
@@ -359,7 +402,17 @@ function manage(d,label){
  const key=n+a+i;
  if(['delete','save','reset'].includes(a)&&confirmAction!==key){confirmAction=key;render();return}
  confirmAction='';
- let write=false;
+ let write=false;notice='';
+ if(!n&&a==='create'){
+  if(names.length>=32)throw Error('32 saved entries maximum');
+  let id=1;while(names.includes('z0h1xx3d_config'+id))id++;
+  chosen='z0h1xx3d_config'+id;
+  book[chosen]=snapshot(0,S);notice='Created '+chosen;write=true;
+ }
+ if(!n&&a==='share')host.shareProfile(JSON.stringify({version:4,type:'display',name,settings:book[name]}));
+ if(!n&&a==='load')notice='Loaded '+name;
+ if(!n&&a==='save')notice='Updated '+name;
+ if(!n&&a==='delete')notice='Deleted '+name;
  if(d.preset){const v=presets[d.preset];useValues(1,{accent:v[0],background:v[1],surface:v[2],text:v[3],menu_opacity:100,rainbow_menu:0});return}
  if(a==='new'||a==='rename'){editBook=n;editIndex=i;draftName=name||''}
  if(a==='erase')draftName=draftName.slice(0,-1);
@@ -377,7 +430,14 @@ function manage(d,label){
  if(a==='auto'){startup=startup===name?'':name;write=true}
  if(a==='save'){book[name]=snapshot(n,S);write=true}
  if(a==='load')useValues(n,book[name]);
- if(a==='reset')useValues(n,snapshot(n,defaults));
+ if(a==='reset'){
+  const base={...defaults};
+  if(!n){
+   for(const o of controls)if(o.t==='t')base[o.k]=false;
+   startup='';write=true;notice='Reset complete';
+  }
+  useValues(n,snapshot(n,base));
+ }
  if(a==='copy')host.copyDisplay(JSON.stringify({version:4,type:n?'theme':'display',settings:snapshot(n,S)}));
  if(a==='import'){
   const payload=JSON.parse(host.pasteDisplay()||'{}');
@@ -553,7 +613,14 @@ function nav(){
  $('nav').innerHTML=Object.entries(tabs).map(([n,[icon,cards]])=>`<button class="nav ${n==cur?'on':''}" data-tab="${n}"><svg viewBox="0 0 24 24">${icon}</svg>${n}</button>`+(n==cur?`<div class="subs" style="${n==last?'animation:none':''}">`+Object.keys(cards).map(c=>`<button class="sub ${c==part?'on':''}" data-part="${c}">${c}</button>`).join('')+'</div>':'')).join('');
 }
 let last='Aim';
+function cardRows(rows){
+ const colors=rows.filter(o=>o.t==='rgb');
+ if(colors.length<2)return rows.map(row).join('');
+ return rows.map(o=>o===colors[0]?drop('Colors ('+colors.length+')',colors.map(row).join(''),'colors'+(colors.some(c=>c.k===editing)?' open':'')):o.t==='rgb'?'':row(o)).join('');
+}
 function render(){
+ const old=new Map(Array.from(document.querySelectorAll('.card'),c=>[c.id,c.offsetHeight]));
+ $('cols').classList.toggle('config',cur==='Config');
  $('cols').classList.toggle('settings',cur==='Settings');$('cols').classList.toggle('custom',cur==='Customizations');
  $('cols').classList.toggle('visual',cur==='Visuals');
  const visible=cur==='Visuals'&&O['ESP preview']!==false;
@@ -562,7 +629,16 @@ function render(){
  else if(!inline&&host){inline=true;host.live(true)}
  const y=$('page').scrollTop,changed=cur!=last;const navY=$('nav').scrollTop;nav();$('nav').scrollTop=navY;last=cur;
  if(changed){const c=$('cols');c.classList.remove('fade');void c.offsetWidth;c.classList.add('fade')}
- $('cols').innerHTML=Object.entries(tabs[cur][1]).map(([n,rows])=>`<section class="card ${O[n]===false?'':'open'}" id="c-${n}"><button class="head" data-card="${n}">${n}<i class="arr"></i></button><div class="body">${rows.map(row).join('')}</div></section>`).join('');
+ $('cols').innerHTML=Object.entries(tabs[cur][1]).map(([n,rows])=>`<section class="card ${O[n]===false?'':'open'}" id="c-${n}"><button class="head" data-card="${n}">${n}<i class="arr"></i></button><div class="body">${cardRows(rows)}</div></section>`).join('');
+ if(!changed)for(const c of $('cols').children){
+  const before=old.get(c.id),after=c.offsetHeight;
+  if(before&&before!==after&&c.animate){
+   c.style.overflow='hidden';
+   const anim=c.animate([{height:before+'px'},{height:after+'px'}],{duration:230,easing:'ease-out'});
+   anim.onfinish=()=>c.style.overflow='';
+   if(after>before)c.querySelector('.body').animate([{opacity:.3,transform:'translateY(-5px)'},{opacity:1,transform:'none'}],180);
+  }
+ }
  if(inline&&lastFrame)paint(lastFrame);
  $('page').scrollTop=y;sync();
 }
@@ -592,6 +668,11 @@ document.onclick=e=>{
  document.querySelectorAll('.dd.open').forEach(x=>{if(x!=inside)x.classList.remove('open')});
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
+ if(d.pick){
+  const value=Object.keys(books[0])[+d.index];
+  if(d.pick==='load')chosen=value;else removeName=value;
+  notice='';confirmAction='';render();return;
+ }
  if(d.do||d.preset){
   $('v4message').textContent='';
   try{manage(d,b.textContent)}catch(e){$('v4message').textContent=e.message}
@@ -618,7 +699,7 @@ document.onclick=e=>{
   else if(!inline){failed=false;render()}return
  }
  if(d.val){const k=b.closest('.dd').dataset.k;S[k]=d.val;save(k);render();return}
- if(d.tab){editing='';cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
+ if(d.tab){editing='';cur=d.tab;confirmAction='';if(cur==='Customizations')foldCustom('Camera');part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
  else if(d.part){part=d.part;if(cur==="Customizations")foldCustom(part);O[part]=true;render();$('c-'+part).scrollIntoView({block:'nearest'})}
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
  else if(d.card){if(cur==='Customizations'){part=d.card;foldCustom(O[part]===false?part:'')}else O[d.card]=O[d.card]===false;render()}
@@ -644,7 +725,7 @@ $('page').onchange=e=>{
  const el=e.target,k=el.dataset.k;
  if(el.dataset.channel!==undefined){flushDisplay();sync();return}
  if(el.type=='range'){save(k);if(k=='size')fit();if(k==='rainbow_speed'||k==='menu_opacity')sync();return}
- S[k]=el.type=='checkbox'?el.checked:el.value;save(k);sync();setTimeout(render,160);
+ S[k]=el.type=='checkbox'?el.checked:el.value;save(k);sync();render();
 };
 addEventListener('resize',fit);
 render();fit();host&&host.loaded();
