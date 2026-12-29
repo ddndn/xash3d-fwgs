@@ -169,12 +169,28 @@ input[type=range]{touch-action:pan-y}
 #res-content button:disabled{opacity:.36}
 #res-content .trail-note{margin-top:9px}
 @media(orientation:portrait){#cols.settings{display:block}}
+ .logo{position:relative}.logo:after{content:'V4.4';position:absolute;right:12px;font-size:11px;font-weight:700;letter-spacing:.6px}
+#nav{min-height:0}.nav[data-tab="Customizations"]{color:var(--a);font-size:13px}
+#nav .subs{max-height:none}
+.v4link{display:flex;justify-content:space-between;align-items:center;width:100%;background:#232323;margin:6px 0;padding:11px 9px;border-radius:5px;color:#fff;font-size:13px;text-align:left}
+.v4link:after{content:'›';color:var(--a);font-size:18px}
+#v4message{font-size:12px;color:#ffbe70;padding:4px 12px}
+#v4message:empty{display:none}
+.points .dd-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.points .dd:not(.open) .dd-list{display:none}
+.points .dd.open .dd-list{display:block}
+.points .point-grid{padding:5px}
+@media(orientation:portrait){.nav[data-tab="Customizations"]{padding-left:6px;font-size:11px}.nav[data-tab="Customizations"] svg{margin-right:3px}}
+#wrap.themed aside,#wrap.themed main{background:var(--display-bg);color:var(--display-text)}
+#wrap.themed .card,#wrap.themed .head,#wrap.themed footer{background:var(--display-card);color:var(--display-text)}
+#wrap.themed .chk,#wrap.themed .field,#wrap.themed .points,#wrap.themed .paint-row,#wrap.themed .nav.on,#wrap.themed header{color:var(--display-text)}
+#wrap.themed .nav:not(.on):not([data-tab="Customizations"]),#wrap.themed .sub:not(.on){color:var(--display-text);opacity:.7}
 </style>
 </head>
 <body>
 <div id="wrap">
  <aside><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12zM9 12h6"/></svg></div><div id="nav"></div><footer><i aria-hidden="true"></i><span id="player-name" dir="auto">Player</span></footer></aside>
- <main><header><span id="title"></span>›<b id="crumb"></b><button id="x" aria-label="Close">×</button></header><div id="page"><div id="cols"></div></div></main>
+ <main><header><span id="title"></span>›<b id="crumb"></b><button id="x" aria-label="Close">×</button></header><div id="v4message" role="status"></div><div id="page"><div id="cols"></div></div></main>
 </div>
 <button id="open">Open menu</button>
 <script>
@@ -249,6 +265,19 @@ Settings:['<path d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4"/>',{
  'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])],
  'Resolution':[{k:'resolution',t:'res'}]}]
 };
+const displayFields=[];
+function displayGroup(rows){
+ for(const o of rows)if(o.k)displayFields.push(o);
+ return rows;
+}
+const sectionLink=(section,l)=>({t:'displayLink',section,l});
+tabs.Customizations=['<path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',{
+ 'Camera':displayGroup([t('camera','Custom FOV'),r('fov','Horizontal FOV',90,60,120,'°'),s('aspect','Aspect ratio',['Automatic','4:3','5:4','16:9','16:10','21:9','Custom']),r('ratio','Custom width per 100',178,100,320,''),{t:'v4note',l:'Camera and world effects apply in local single-player games.'}]),
+ 'World':displayGroup([t('tint','Scene tint'),rgb('tint_rgb','Tint color',0xb8c9ff),r('tint_alpha','Opacity',20,0,45,'%'),r('exposure','Brightness',0,-30,30,'%'),t('fog','Scenery fog'),rgb('fog_rgb','Fog color',0x8d97ad),r('fog_start','Start',512,128,2048,' u'),r('fog_distance','Depth',2048,256,8192,' u')]),
+ 'Indicators':displayGroup([t('fps','FPS'),t('ping','Ping'),t('speed','Speed'),rgb('hud_rgb','Text color',0xffffff),s('hud_pos','Position',['Top left','Top right','Bottom left','Bottom right']),r('hud_scale','Text scale',100,75,150,'%'),t('training','Local movement graph')]),
+ 'Rainbow':displayGroup([t('rainbow_menu','Menu accents'),t('rainbow_world','Local tint'),t('rainbow_cross','Local crosshair'),t('rainbow_guide','Local framing guide'),r('guide_size','Guide diameter',30,10,40,'%'),r('rainbow_speed','Cycle speed',100,20,300,'%')]),
+ 'Appearance':[sectionLink(3,'Theme manager'),sectionLink(4,'Config manager'),sectionLink(5,'Player appearance')]
+}];
 let editing='';
 const hex=v=>'#'+(v&0xffffff).toString(16).padStart(6,'0').toUpperCase();
 function picker(o){
@@ -281,10 +310,11 @@ function setTiming(ms,rate,lc,off){
 }
 function pointButtons(o){
  const selected=S[o.k];
- return '<div class="points"><div>Aim points <small>Closest to crosshair</small></div><div class="point-grid">'+bone.map((label,i)=>
+ return '<div class="points">Aim points<div class="dd"><button class="dd-btn" data-dd="1" aria-expanded="false"><span>'+pointLabel(selected)+'</span><i class="arr"></i></button><div class="dd-list"><div class="point-grid">'+bone.map((label,i)=>
   '<button data-points="'+o.k+'" data-bit="'+(1<<i)+'" aria-pressed="'+!!(selected&(1<<i))+'">'+label+'</button>'
- ).join('')+'</div></div>';
+ ).join('')+'</div></div></div></div>';
 }
+function pointLabel(mask){return bone.filter((_,i)=>mask&(1<<i)).join(', ')}
 const modes=[[800,600],[960,540],[1024,768],[1280,720],[1600,900],[1920,1080]];
 let nativeWidth=0,nativeHeight=0,liveSize=0,axis=0,draft=null,replaceDigit=true;
 const sizeText=(w,h)=>w+' × '+h;
@@ -338,6 +368,8 @@ function handleSize(d){
  return true;
 }
 function row(o){
+ if(o.t==='displayLink')return '<button class="v4link" data-section="'+o.section+'">'+o.l+'</button>';
+ if(o.t==='v4note')return '<p class="trail-note">'+o.l+'</p>';
  if(o.t==='points')return pointButtons(o);
  if(o.t==='res')return '<div id="res-content">'+resolutionPanel()+'</div>';
  if(o.t==='timingInfo')return `<p id="timing-status" class="trail-note">${timingText}</p><p class="trail-note">Requests lag compensation and at least 100 updates/s. Turn off to restore your previous settings.</p>`;
@@ -392,7 +424,39 @@ function receive(values,steam,active,copy,generated='',result=0){
  }
  render();fit();
 }
+let displayData={},pending={},saveTimer=0,rainbowTimer=0;
+function readDisplay(){
+ if(!host||typeof host.displaySettings!=='function')return;
+ try{
+  const state=JSON.parse(host.displaySettings());
+  if(!state||typeof state!=='object')return;
+  displayData=state;
+  for(const o of displayFields){
+   const n=state[o.k];if(!Number.isFinite(n))continue;
+   S[o.k]=o.t==='s'?(o.o[n]||o.o[0]):o.t==='t'?!!n:n;
+  }
+ }catch(e){$('v4message').textContent='Unable to read display settings.'}
+}
+function flushDisplay(){
+ clearTimeout(saveTimer);
+ if(!Object.keys(pending).length)return true;
+ if(!host||typeof host.applyDisplay!=='function'||!host.applyDisplay(JSON.stringify(pending))){
+  $('v4message').textContent='Display settings could not be saved. Check your APK version.';return false;
+ }
+ Object.assign(displayData,pending);pending={};$('v4message').textContent='';return true;
+}
 function save(k){
+ if(k==='color'&&Number.isFinite(displayData.accent)){
+  pending.accent={Red:0xff2e43,Blue:0x00a8ff,Purple:0xa06bff,Green:0x2fe08a}[S.color];
+  flushDisplay();
+ }
+ const field=displayFields.find(o=>o.k===k);
+ if(field){
+  pending[k]=field.t==='s'?field.o.indexOf(S[k]):Number(S[k]);
+  if(field.t==='rgb'){clearTimeout(saveTimer);saveTimer=setTimeout(flushDisplay,180)}
+  else flushDisplay();
+  return;
+ }
  const i=keys.indexOf(k),o=controls.find(x=>x.k===k);
  if(!host||i<0||!o)return;
  const v=o.t==='s'?o.o.indexOf(S[k])+(k==='style'?1:0):Number(S[k])/(k==='history'?1000:k==='scale'?100:1);
@@ -411,6 +475,23 @@ function stopLive(){
 function previewFailed(){failed=true;stopLive();render()}
 function resetPreview(){keyDone('');playing=false;failed=false;stopLive();render();fit()}
 function sync(){
+ const style=document.documentElement.style;
+ clearInterval(rainbowTimer);
+ const custom=Number.isFinite(displayData.background)&&
+  (displayData.background!==0x151821||displayData.surface!==0x242936||displayData.text!==0xf0f2f8||displayData.menu_opacity!==100);
+ $('wrap').classList.toggle('themed',custom);
+ if(custom){
+  style.setProperty('--display-bg',hex(displayData.background)+Math.round(displayData.menu_opacity*2.55).toString(16).padStart(2,'0'));
+  style.setProperty('--display-card',hex(displayData.surface));
+  style.setProperty('--display-text',hex(displayData.text));
+ }
+ if(S.rainbow_menu){
+  const cycle=()=>style.setProperty('--a','hsl('+((Date.now()/20*S.rainbow_speed/100)%360)+',85%,65%)');
+  cycle();rainbowTimer=setInterval(cycle,70);return;
+ }
+ if(Number.isFinite(displayData.accent)&&displayData.accent!==0xf34c64){
+  style.setProperty('--a',hex(displayData.accent));return;
+ }
  document.documentElement.style.setProperty('--a',{Red:'#ff2e43',Blue:'#00a8ff',Purple:'#a06bff',Green:'#2fe08a'}[S.color]);
 }
 function nav(){
@@ -419,7 +500,7 @@ function nav(){
 }
 let last='Aim';
 function render(){
- $('cols').classList.toggle('settings',cur==='Settings');
+ $('cols').classList.toggle('settings',cur==='Settings'||cur==='Customizations');
  $('cols').classList.toggle('visual',cur==='Visuals');
  const visible=cur==='Visuals'&&O['ESP preview']!==false;
  if(!visible)failed=false;
@@ -440,6 +521,7 @@ function fit(){
  w.style.transform='translate(-50%,-50%) scale('+scale+')';
 }
 function openPanel(){
+ readDisplay();
  draft=null;
  const w=$('wrap');
  w.style.display='grid';$('open').style.display='none';
@@ -451,14 +533,20 @@ function openPanel(){
 }
 const vis=on=>{$('wrap').style.display=on?'':'none';$('open').style.display=on?'none':'block';if(on)fit()};
 document.onclick=e=>{
- if(host&&!e.target.closest('#wrap')){playing=false;stopLive();host.close(0);return}
+ if(host&&!e.target.closest('#wrap')){playing=false;stopLive();flushDisplay();host.close(0);return}
  const inside=e.target.closest('.dd');
  document.querySelectorAll('.dd.open').forEach(x=>{if(x!=inside)x.classList.remove('open')});
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
+ if(d.section!==undefined){
+  if(!flushDisplay())return;
+  if(host&&typeof host.displaySection==='function')host.displaySection(+d.section);
+  else $('v4message').textContent='This shortcut needs the V4.4 Android build.';
+  return;
+ }
  if(d.points){
   const mask=S[d.points]^(+d.bit);
-  if(mask){S[d.points]=mask;save(d.points);b.setAttribute('aria-pressed',!!(mask&+d.bit))}
+  if(mask){S[d.points]=mask;save(d.points);b.setAttribute('aria-pressed',!!(mask&+d.bit));inside.querySelector('.dd-btn span').textContent=pointLabel(mask)}
   return;
  }
  if(handleSize(d))return;
@@ -471,7 +559,7 @@ document.onclick=e=>{
   if(editing)next.parentElement.scrollIntoView({block:'nearest'});
   return;
  }
- if(d.swatch!==undefined){setPaint(+d.swatch);render();return}
+ if(d.swatch!==undefined){setPaint(+d.swatch);flushDisplay();render();return}
  if(d.dd){b.setAttribute('aria-expanded',b.parentElement.classList.toggle('open'));return}
  if(d.live){
   if(d.live==='full'){playing=false;stopLive();host&&host.close(2)}
@@ -483,7 +571,7 @@ document.onclick=e=>{
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
  else if(d.card){O[d.card]=O[d.card]===false;render()}
  else if(d.id){requestKey(d.id=='r'?1:2)}
- else if(b.id=='x'&&host){playing=false;stopLive();host.close(0)}
+ else if(b.id=='x'&&host){playing=false;stopLive();flushDisplay();host.close(0)}
  else if(!host)vis(b.id=='open');
 };
 $('page').oninput=e=>{
@@ -502,8 +590,8 @@ $('page').oninput=e=>{
 };
 $('page').onchange=e=>{
  const el=e.target,k=el.dataset.k;
- if(el.dataset.channel!==undefined)return;
- if(el.type=='range'){save(k);if(k=='size')fit();return}
+ if(el.dataset.channel!==undefined){flushDisplay();return}
+ if(el.type=='range'){save(k);if(k=='size')fit();if(k==='rainbow_speed')sync();return}
  S[k]=el.type=='checkbox'?el.checked:el.value;save(k);sync();setTimeout(render,160);
 };
 addEventListener('resize',fit);

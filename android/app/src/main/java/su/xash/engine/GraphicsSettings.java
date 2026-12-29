@@ -173,10 +173,43 @@ public final class GraphicsSettings {
             return "";
         }
     }
+    static String panelState(Context c) {
+        return current(c, false).toString();
+    }
+
+    // Only accept known display fields. This runs on the WebView bridge thread.
+    static synchronized boolean applyPanel(Context c, String changes) {
+        if (changes == null || changes.length() > 8192) return false;
+        try {
+            JSONObject delta = new JSONObject(changes);
+            JSONObject settings = current(c, false);
+            for (Field[] fields : new Field[][] { NATIVE, UI }) {
+                for (Field f : fields) {
+                    if (!delta.has(f.key)) continue;
+                    Object raw = delta.get(f.key);
+                    int value = validated(delta, f);
+                    if (!(raw instanceof Number) || ((Number)raw).doubleValue() != value) return false;
+                    put(settings, f.key, value);
+                }
+            }
+            writeNative(c, settings);
+            prefs(c).edit().putString("active", settings.toString()).apply();
+            return true;
+        } catch (IOException | JSONException | SecurityException e) {
+            return false;
+        }
+    }
+
     public static void show(Activity activity) {
+        show(activity, 0, null);
+    }
+
+    static void show(Activity activity, int section, Runnable onClose) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (visible != null && visible.dialog != null && visible.dialog.isShowing()) return;
         visible = new Editor(activity);
+        visible.tab = section;
+        visible.onClose = onClose;
         visible.open();
     }
     public static void dismiss(Activity activity) {
@@ -190,6 +223,7 @@ public final class GraphicsSettings {
         JSONObject state, profiles, themes;
         String autoload;
         AlertDialog dialog;
+        Runnable onClose;
         LinearLayout root, nav, body, footer;
         ScrollView scroll;
         final Handler handler = new Handler(Looper.getMainLooper());
@@ -250,7 +284,7 @@ public final class GraphicsSettings {
             footer = horizontal();
             root.addView(footer);
             dialog = new AlertDialog.Builder(activity).setView(root).create();
-            dialog.setOnDismissListener(d -> { live=false; handler.removeCallbacks(tick); if (visible==this) visible=null; });
+            dialog.setOnDismissListener(d -> { live=false; handler.removeCallbacks(tick); if (visible==this) visible=null; if (onClose!=null) onClose.run(); });
             render();
             dialog.show();
             if (dialog.getWindow()!=null) {

@@ -58,7 +58,8 @@ final class MenuOverlay {
     private final float[] edits = new float[65];
     private int lastWidth=-1, lastHeight=-1, lastScene=-1;
     private int lastInterp=-1, lastRate=-1, lastLC=-1, lastNoInterp=-1;
-    private boolean opened, playing, refresh = true;
+    private volatile boolean opened;
+    private boolean playing, refresh = true;
     private volatile boolean destroyed, ready;
     private volatile int preview;
     private int action, failures, generation;
@@ -332,6 +333,26 @@ final class MenuOverlay {
     }
 
     final class Controls {
+        @JavascriptInterface public String displaySettings() {
+            return GraphicsSettings.panelState(activity);
+        }
+
+        @JavascriptInterface public boolean applyDisplay(String changes) {
+            if (destroyed || !opened) return false;
+            return GraphicsSettings.applyPanel(activity, changes);
+        }
+
+        @JavascriptInterface public void displaySection(int section) {
+            if (section < 3 || section > 5) return;
+            ui.post(() -> {
+                if (destroyed || !opened || activity.isFinishing() || activity.isDestroyed()) return;
+                hidePanel(0);
+                GraphicsSettings.show(activity, section, () -> ui.post(() -> {
+                    if (!destroyed && !activity.isFinishing() && !activity.isDestroyed()) showPanel();
+                }));
+            });
+        }
+
         @JavascriptInterface public void loaded() {
             ui.post(() -> {
                 if(destroyed) return;
