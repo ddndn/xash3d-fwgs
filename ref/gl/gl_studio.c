@@ -1443,12 +1443,18 @@ static void R_OverlayColor( const char *key, int fallback, byte out[3] )
 	out[2] = rgb & 255;
 }
 
+static qboolean R_ObserverOnly( const cl_entity_t *actor )
+{
+	return actor->curstate.spectator &&
+		!ENGINE_GET_PARM_( PARM_RENDERED_PLAYER_BODY, actor->index );
+}
+
 static qboolean R_OverlayBody( void )
 {
 	const cl_entity_t *e = RI.currententity;
 	if(!e || !e->player || !gp_cl || e->index<1 || e->index>gp_cl->maxclients ||
 		!FBitSet(RI.rvp.flags,RF_DRAW_WORLD) || !m_pStudioHeader ||
-		e->curstate.spectator || (e->curstate.effects & EF_NODRAW) ||
+		R_ObserverOnly( e ) || (e->curstate.effects & EF_NODRAW) ||
 		!gEngfuncs.pfnGetCvarFloat("z0h1xx3d_chams")) return false;
 	if(e->index==gp_cl->playernum+1 && !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")) return false;
 	// Attached weapon meshes reuse the player entity.
@@ -2115,16 +2121,17 @@ static void R_StudioDrawPoints( void )
 	// Apply local cosmetics to world player meshes, never to view models or HUD previews.
 	const cl_entity_t *actor = RI.currententity;
 	const qboolean playerMesh = actor && actor != tr.viewent && actor->player && gp_cl &&
-		actor->index > 0 && actor->index <= gp_cl->maxclients && !actor->curstate.spectator &&
+		actor->index > 0 && actor->index <= gp_cl->maxclients && !R_ObserverOnly( actor ) &&
 		!FBitSet( actor->curstate.effects, EF_NODRAW ) && FBitSet( RI.rvp.flags, RF_DRAW_WORLD ) &&
 		!FBitSet( RI.rvp.flags, RF_DRAW_CUBEMAP | RF_ONLY_CLIENTDRAW ) &&
 		gEngfuncs.pfnGetCvarFloat( "v4_local_models" ) && !ENGINE_GET_PARM( PARM_PLAYING_DEMO );
-	// Both menus share one render pass. The V4 picker sets the visible
+	// The override picker sets the visible
 	// body color. The existing Chams palette supplies hidden and rim colors.
-	const qboolean customTint = playerMesh && gEngfuncs.pfnGetCvarFloat( "v4_model_tint" ) &&
+	const qboolean customTint = playerMesh && gEngfuncs.pfnGetCvarFloat( "z0h1xx3d_chams" ) &&
+		gEngfuncs.pfnGetCvarFloat( "v4_model_tint" ) &&
 		!g_nForceFaceFlags && g_studio.rendermode == kRenderNormal;
 	const qboolean flatBody = customTint || R_OverlayBody();
-	overlayShade = customTint || (flatBody && gEngfuncs.pfnGetCvarFloat( "z0h1xx3d_chams_shade" ));
+	overlayShade = flatBody && gEngfuncs.pfnGetCvarFloat( "z0h1xx3d_chams_shade" );
 	if( flatBody )
 	{
 		if( customTint )

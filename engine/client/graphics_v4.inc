@@ -37,6 +37,7 @@ static const struct { const char *name, *description; int def, min, max; } v4_se
 	{ "v4_spin_direction", "Direction", 0, 0, 1 },
 	{ "v4_model_tint", "Local player highlights", 0, 0, 1 },
 	{ "v4_model_rgb", "Highlight color", 5297838, 0, 16777215 },
+	{ "v4_sgs", "Ground strafe in local practice", 0, 0, 1 },
 };
 
 static float V4_Value( const char *name, float low, float high )
@@ -86,7 +87,7 @@ void V4_GraphicsUpdate( void )
 	if( models != Cvar_VariableValue( "v4_local_models" ))
 		Cvar_FullSet( "v4_local_models", models ? "1" : "0", FCVAR_READ_ONLY );
 	// Gate preview fog separately from the saved preference.
-	float local = cls.state == ca_active && SV_Active() && cl.maxclients == 1 &&
+	float local = cls.state == ca_active && cls.signon == SIGNONS &&
 		!cls.demoplayback && !cl.background && !cls.spectator ? 1 : 0;
 	if( local != Cvar_VariableValue( "v4_local_preview" ))
 		Cvar_FullSet( "v4_local_preview", local ? "1" : "0", FCVAR_READ_ONLY );
@@ -140,7 +141,7 @@ static void V4_Color( const char *name, rgba_t color, byte alpha )
 	MakeRGBA( color, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha );
 }
 
-static void V4_Rainbow( rgba_t color, float phase, byte alpha )
+void V4_Rainbow( rgba_t color, float phase, byte alpha )
 {
 	float t = (float)fmod( host.realtime * V4_Value( "v4_rainbow_speed", 20, 300 ) / 100.0, 6.283185307 ) + phase;
 	MakeRGBA( color, (byte)(127.5f + 127.5f * sinf( t )),
@@ -161,9 +162,9 @@ static qboolean V4_LocalPreview( void )
 void V4_DrawDisplayFilter( void )
 {
 	/* Applied before HUD; keep the actual screen and touch coordinates native. */
-	if( !V4_LocalPreview() ) return;
+	if( cl.background ) return;
 	rgba_t color;
-	if( V4_Value( "v4_tint", 0, 1 ) )
+	if( V4_Value( "v4_tint", 0, 1 ) || V4_Value( "v4_rainbow_world", 0, 1 ) )
 	{
 		byte alpha = (byte)(V4_Value( "v4_tint_alpha", 0, 45 ) * 2.55f);
 		if( V4_Value( "v4_rainbow_world", 0, 1 )) V4_Rainbow( color, 0, alpha );
@@ -181,10 +182,13 @@ void V4_DrawDisplayFilter( void )
 
 static void V4_DrawComposition( void )
 {
-	if( !V4_LocalPreview() || fabsf( cl.local.scr_fov - 90.0f ) > 0.5f ) return;
+	if( cls.spectator || cl.intermission ) return;
 	float x = refState.width * 0.5f, y = refState.height * 0.5f;
 	rgba_t color;
-	if( V4_Value( "v4_rainbow_guide", 0, 1 ))
+	// Use the configured ring when the game already draws one.
+	if( V4_Value( "v4_rainbow_guide", 0, 1 ) &&
+		!(Cvar_VariableValue("z0h1xx3d_fov_circle") && (Cvar_VariableValue("z0h1xx3d_aimbot") ||
+		Cvar_VariableValue("z0h1xx3d_silent_aim"))) )
 	{
 		float radius = Q_min( refState.width, refState.height ) * V4_Value( "v4_guide_size", 10, 40 ) / 200.0f;
 		int segments = (int)bound( 96.0f, radius * 2.5f, 720.0f );
@@ -197,13 +201,13 @@ static void V4_DrawComposition( void )
 	}
 	if( V4_Value( "v4_rainbow_cross", 0, 1 ))
 	{
+		float scale = bound( 1.0f, refState.height / 540.0f, 4.0f );
 		for( int i = 0; i < 4; i++ )
 		{
 			V4_Rainbow( color, i * 1.57f, 220 );
-			if( i == 0 ) V4_Rect( x - 12, y - 1, 8, 2, color );
-			if( i == 1 ) V4_Rect( x + 4, y - 1, 8, 2, color );
-			if( i == 2 ) V4_Rect( x - 1, y - 12, 2, 8, color );
-			if( i == 3 ) V4_Rect( x - 1, y + 4, 2, 8, color );
+			float dx = i == 0 ? -12 : i == 1 ? 4 : -1;
+			float dy = i == 2 ? -12 : i == 3 ? 4 : -1;
+			V4_Rect( x+dx*scale, y+dy*scale, (i<2?8:2)*scale, (i<2?2:8)*scale, color );
 		}
 	}
 }

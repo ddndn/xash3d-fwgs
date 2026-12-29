@@ -162,6 +162,11 @@ intptr_t CL_RenderGetParm( const int parm, const int arg, const qboolean checkRe
 		{
 		case PARM_DEV_OVERVIEW:
 			return CL_IsDevOverviewMode();
+		case PARM_RENDERED_PLAYER_BODY:
+		{
+			extern qboolean CL_ConfirmedPlayerBody( int slot );
+			return CL_ConfirmedPlayerBody( arg );
+		}
 		case PARM_THIRDPERSON:
 			return CL_IsThirdPerson();
 		case PARM_QUAKE_COMPATIBLE:

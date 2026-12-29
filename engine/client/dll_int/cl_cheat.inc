@@ -495,6 +495,17 @@ static qboolean Cheat_Observer( const cl_entity_t *ent, int slot )
 	return team != 1 && team != 2;
 }
 
+// Only queried for an already submitted model with an ambiguous spectator flag.
+qboolean CL_ConfirmedPlayerBody( int slot );
+qboolean CL_ConfirmedPlayerBody( int slot )
+{
+	if( cls.state != ca_active || slot < 1 || slot > cl.maxclients || slot > MAX_CLIENTS )
+		return false;
+	const cl_entity_t *ent = CL_GetEntityByIndex( slot );
+	return ent && ent->player && ent->index == slot && ent->curstate.spectator &&
+		!cl.players[slot-1].spectator && !Cheat_Observer( ent, slot );
+}
+
 // Keep the HUD team authoritative. A zero can mean TeamInfo is still pending.
 static int Cheat_DisplayTeam( int slot )
 {
@@ -693,6 +704,7 @@ static void Cheat_Box( float x, float y, float w, float h, float t, int r, int g
 	Cheat_Line( x + w, y, x + w, y + h, t, r, g, b, 255 );
 }
 
+#include "graphics_v4.h"
 static void Cheat_Circle( float fov, int bone, qboolean silent )
 {
 	float dp, dy;
@@ -705,11 +717,14 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 	int r = hit ? 255 : ( silent ? 255 : 0 );
 	int g = hit ? 40 : ( silent ? 210 : 255 );
 
+	const qboolean rainbow = Cvar_VariableValue( "v4_rainbow_guide" ) != 0;
+	rgba_t ink = { r, g, 40, 230 };
 	for( int i = 0; i < 96; i++ )
 	{
 		float a0 = i * ( M_PI * 2.0 / 96.0 ), a1 = ( i + 1 ) * ( M_PI * 2.0 / 96.0 );
+		if( rainbow ) V4_Rainbow( ink, a0, 230 );
 		Cheat_Line( cx + cos( a0 ) * radius, cy + sin( a0 ) * radius,
-			cx + cos( a1 ) * radius, cy + sin( a1 ) * radius, 2.0f, r, g, 40, 230 );
+			cx + cos( a1 ) * radius, cy + sin( a1 ) * radius, 2.0f, ink[0], ink[1], ink[2], ink[3] );
 	}
 }
 
@@ -3305,6 +3320,14 @@ static void Cheat_ApplyAim( usercmd_t *cmd )
 	firing = ( cmd->buttons & IN_ATTACK ) != 0;
 	rage = z0h1xx3d_silent_rage.value != 0.0f;
 	silent = z0h1xx3d_silent_aim.value != 0.0f;
+
+	// Local practice: pulse crouch while holding duck and moving on land.
+	if( (cmd->buttons & IN_DUCK) && !(cmd->buttons & IN_JUMP) && SV_Active() &&
+		NET_IsLocalAddress( cls.netchan.remote_address ) && Cvar_VariableValue( "v4_sgs" ) &&
+		!cls.spectator && !cls.demoplayback && clgame.pmove && clgame.pmove->onground != -1 &&
+		clgame.pmove->waterlevel < 2 && (cmd->forwardmove || cmd->sidemove) &&
+		(cls.netchan.outgoing_sequence & 1) )
+		cmd->buttons &= ~IN_DUCK;
 
 	// Bunny-hop is active only while the physical jump button is held.
 	if( cmd->buttons & IN_JUMP )

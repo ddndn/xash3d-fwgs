@@ -323,7 +323,7 @@ static void V_GetRefParams( ref_params_t *fd, ref_viewpass_t *rvp )
 #endif
 	// Camera previews preserve the client zoom value and never change HUD dimensions.
 	qboolean cameraOverride = false;
-	if( SV_Active() && cl.maxclients == 1 && !cls.spectator && !cls.demoplayback && !cl.background )
+	if( !cls.spectator && !cls.demoplayback && !cl.background && !fd->onlyClientDraw )
 	{
 		static const float aspects[] = { 0, 4.0f/3, 5.0f/4, 16.0f/9, 16.0f/10, 21.0f/9 };
 		float selection = Cvar_VariableValue( "v4_aspect" );
@@ -335,7 +335,7 @@ static void V_GetRefParams( ref_params_t *fd, ref_viewpass_t *rvp )
 			wide = ratio > 1.35f;
 		}
 		float camera = Cvar_VariableValue( "v4_fov" );
-		if( Cvar_VariableValue( "v4_camera" ) && isfinite( camera ) && fabsf( cl.local.scr_fov - 90.0f ) < 0.5f )
+		if( Cvar_VariableValue( "v4_camera" ) && isfinite( camera ) && cl.local.scr_fov >= 89.5f )
 		{
 			rvp->fov_x = bound( 60.0f, camera, 120.0f );
 			cameraOverride = true;

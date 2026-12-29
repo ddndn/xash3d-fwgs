@@ -1001,7 +1001,7 @@ void R_RenderScene( void )
 
 	R_CheckGLFog();
 	// Additional local scenery fog. Preserve map/mod fog and all GL settings.
-	qboolean previewFog = gp_cl->maxclients == 1 && gEngfuncs.pfnGetCvarFloat( "v4_local_preview" ) &&
+	qboolean previewFog = gEngfuncs.pfnGetCvarFloat( "v4_local_preview" ) &&
 		gEngfuncs.pfnGetCvarFloat( "v4_fog" ) && !ENGINE_GET_PARM( PARM_PLAYING_DEMO ) &&
 		gl_fog.value && !RI.fogEnabled && !RI.fogCustom && !glState.isFogEnabled && !pglIsEnabled( GL_FOG ) &&
 		ENGINE_GET_PARM( PARM_WATER_LEVEL ) < 3 &&

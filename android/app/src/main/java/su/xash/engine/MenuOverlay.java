@@ -247,6 +247,10 @@ final class MenuOverlay {
         return true;
     }
 
+    void showCustomizations() {
+        panel.evaluateJavascript("selectCustomizations()", ignored -> showPanel());
+    }
+
     private synchronized void showPanel() {
         if (destroyed || opening || opened || !ready || !root.isAttachedToWindow()) return;
         final int request = ++ticket;
@@ -342,15 +346,33 @@ final class MenuOverlay {
             return GraphicsSettings.applyPanel(activity, changes);
         }
 
-        @JavascriptInterface public void displaySection(int section) {
-            if (section < 3 || section > 5) return;
+        @JavascriptInterface public String profiles(boolean themes) {
+            return GraphicsSettings.collection(activity, themes);
+        }
+        @JavascriptInterface public String startupProfile() {
+            return GraphicsSettings.startup(activity);
+        }
+        @JavascriptInterface public boolean storeProfiles(boolean themes, String data, String startup) {
+            return !destroyed && opened && GraphicsSettings.updateCollection(activity, themes, data, startup);
+        }
+        @JavascriptInterface public void copyDisplay(String json) {
+            if (!opened || destroyed || json==null || json.length()>16384) return;
             ui.post(() -> {
-                if (destroyed || !opened || activity.isFinishing() || activity.isDestroyed()) return;
-                hidePanel(0);
-                GraphicsSettings.show(activity, section, () -> ui.post(() -> {
-                    if (!destroyed && !activity.isFinishing() && !activity.isDestroyed()) showPanel();
-                }));
+                android.content.ClipboardManager c = (android.content.ClipboardManager)activity.getSystemService(Activity.CLIPBOARD_SERVICE);
+                if(c!=null) c.setPrimaryClip(android.content.ClipData.newPlainText("Display profile",json));
             });
+        }
+        @JavascriptInterface public String pasteDisplay() {
+            if (!opened || destroyed) return "";
+            android.content.ClipboardManager c = (android.content.ClipboardManager)activity.getSystemService(Activity.CLIPBOARD_SERVICE);
+            android.content.ClipData clip = c==null ? null : c.getPrimaryClip();
+            if(clip==null || clip.getItemCount()==0) return "";
+            CharSequence raw = clip.getItemAt(0).getText();
+            if(raw==null || raw.length()>16384) return "";
+            try {
+                org.json.JSONObject data=new org.json.JSONObject(raw.toString());
+                return data.optInt("version")==4 && data.has("settings") ? data.toString() : "";
+            } catch(org.json.JSONException e) { return ""; }
         }
 
         @JavascriptInterface public void loaded() {

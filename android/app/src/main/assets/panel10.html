@@ -169,7 +169,7 @@ input[type=range]{touch-action:pan-y}
 #res-content button:disabled{opacity:.36}
 #res-content .trail-note{margin-top:9px}
 @media(orientation:portrait){#cols.settings{display:block}}
- .logo{position:relative}.logo:after{content:'V4.4';position:absolute;right:12px;font-size:11px;font-weight:700;letter-spacing:.6px}
+ .logo{position:relative}.logo:after{content:'V4.5';position:absolute;right:12px;font-size:11px;font-weight:700;letter-spacing:.6px}
 #nav{min-height:0}.nav[data-tab="Customizations"]{color:var(--a);font-size:13px}
 #nav .subs{max-height:none}
 .v4link{display:flex;justify-content:space-between;align-items:center;width:100%;background:#232323;margin:6px 0;padding:11px 9px;border-radius:5px;color:#fff;font-size:13px;text-align:left}
@@ -185,6 +185,10 @@ input[type=range]{touch-action:pan-y}
 #wrap.themed .card,#wrap.themed .head,#wrap.themed footer{background:var(--display-card);color:var(--display-text)}
 #wrap.themed .chk,#wrap.themed .field,#wrap.themed .points,#wrap.themed .paint-row,#wrap.themed .nav.on,#wrap.themed header{color:var(--display-text)}
 #wrap.themed .nav:not(.on):not([data-tab="Customizations"]),#wrap.themed .sub:not(.on){color:var(--display-text);opacity:.7}
+.mgr{padding:6px 0;font-size:12px}.mgr strong{display:block;padding:7px 0;overflow-wrap:anywhere}.mgr .entry{border-top:1px solid #8884;margin-top:8px}.mgr button{padding:8px;margin:2px;border:1px solid #8885;border-radius:5px;background:#8881;color:inherit;font-size:12px}.mgr button:active,.mgr [data-do="new"]{border-color:var(--a);color:var(--a)}.mgr .letters{display:grid;grid-template-columns:repeat(6,1fr)}.letters button{padding:7px 0}.swatches i{display:inline-block;background:red;width:9px;height:9px;border-radius:50%;margin-right:4px}
+#cols.custom{display:block;columns:2;column-gap:10px}#cols.custom .card{break-inside:avoid}
+@media(orientation:portrait){#cols.custom{columns:1}}
+#nav .subs{animation:none}.mgr p{opacity:.73;line-height:1.4}
 </style>
 </head>
 <body>
@@ -270,14 +274,118 @@ function displayGroup(rows){
  for(const o of rows)if(o.k)displayFields.push(o);
  return rows;
 }
-const sectionLink=(section,l)=>({t:'displayLink',section,l});
 tabs.Customizations=['<path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',{
- 'Camera':displayGroup([t('camera','Custom FOV'),r('fov','Horizontal FOV',90,60,120,'°'),s('aspect','Aspect ratio',['Automatic','4:3','5:4','16:9','16:10','21:9','Custom']),r('ratio','Custom width per 100',178,100,320,''),{t:'v4note',l:'Camera and world effects apply in local single-player games.'}]),
- 'World':displayGroup([t('tint','Scene tint'),rgb('tint_rgb','Tint color',0xb8c9ff),r('tint_alpha','Opacity',20,0,45,'%'),r('exposure','Brightness',0,-30,30,'%'),t('fog','Scenery fog'),rgb('fog_rgb','Fog color',0x8d97ad),r('fog_start','Start',512,128,2048,' u'),r('fog_distance','Depth',2048,256,8192,' u')]),
+ 'Camera':displayGroup([t('camera','Custom FOV'),r('fov','Horizontal FOV',90,60,120,'°'),s('aspect','Aspect ratio',['Automatic','4:3','5:4','16:9','16:10','21:9','Custom']),r('ratio','Custom width per 100',178,100,320,'')]),
+ 'Scene':displayGroup([t('tint','Scene tint'),rgb('tint_rgb','Tint color',0xb8c9ff),r('tint_alpha','Opacity',20,0,45,'%'),r('exposure','Brightness',0,-30,30,'%'),t('fog','Scenery fog'),rgb('fog_rgb','Fog color',0x8d97ad),r('fog_start','Start',512,128,2048,' u'),r('fog_distance','Depth',2048,256,8192,' u')]),
  'Indicators':displayGroup([t('fps','FPS'),t('ping','Ping'),t('speed','Speed'),rgb('hud_rgb','Text color',0xffffff),s('hud_pos','Position',['Top left','Top right','Bottom left','Bottom right']),r('hud_scale','Text scale',100,75,150,'%'),t('training','Local movement graph')]),
- 'Rainbow':displayGroup([t('rainbow_menu','Menu accents'),t('rainbow_world','Local tint'),t('rainbow_cross','Local crosshair'),t('rainbow_guide','Local framing guide'),r('guide_size','Guide diameter',30,10,40,'%'),r('rainbow_speed','Cycle speed',100,20,300,'%')]),
- 'Appearance':[sectionLink(3,'Theme manager'),sectionLink(4,'Config manager'),sectionLink(5,'Player appearance')]
+ 'Rainbow':displayGroup([t('rainbow_menu','Menu'),t('rainbow_world','Scene tint'),t('rainbow_cross','Crosshair'),t('rainbow_guide','FOV circle'),r('guide_size','Fallback circle',30,10,40,'%'),r('rainbow_speed','Cycle speed',100,20,300,'%')]),
+ 'Theme':displayGroup([rgb('accent','Accent',0xff2e43),rgb('background','Background',0x151821),rgb('surface','Cards',0x242936),rgb('text','Text',0xf0f2f8),r('menu_opacity','Opacity',100,80,100,'%'),{t:'manager',book:1}]),
+ 'Configs':[{t:'manager',book:0}],
+ 'Player appearance':displayGroup([t('model_spin','Third-person spin'),r('spin_speed','Speed',90,15,360,'°/s'),s('spin_direction','Direction',['Clockwise','Counterclockwise']),{t:'v4note',l:'Cosmetic rotation. Enable Third person in Movement.'}]),
+ 'Model colors':displayGroup([t('model_tint','Override visible tint'),rgb('model_rgb','Override color',0x50d6ae)]),
+ 'ESP colors':tabs.Visuals[1]['ESP colors']
 }];
+delete tabs.Visuals[1]['ESP colors'];
+tabs.Customizations[1]['Model colors'].push(...tabs.Visuals[1].Chams.splice(2));
+tabs.Customizations[1].Theme.unshift(tabs.Settings[1].Menu[0]);
+
+delete tabs.Settings[1].Menu;
+tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS • local practice'),{t:'v4note',l:'Hold crouch while moving in a locally hosted game.'}]));
+const themeKeys=['accent','background','surface','text','menu_opacity','rainbow_menu'];
+const presets={
+ Carbon:[0xff2e43,0x101010,0x181818,0xf0f2f8],
+ Ocean:[0x48bbff,0x0d1520,0x172638,0xe1f2ff],
+ Iris:[0xba99ff,0x15121e,0x262032,0xf3ebff],
+ Mint:[0x41e4ac,0x101b18,0x1a3029,0xddfff3],
+ Light:[0x3155ce,0xf0f3fa,0xdde4ef,0x1f2840]
+};
+const defaults=Object.assign({},S);
+let books=[{},{}],startup='',draftName='',editIndex=-1,editBook=-1,confirmAction='';
+function readBooks(){
+ try{
+  books=[false,true].map(t=>JSON.parse(host.profiles(t)));
+  startup=host.startupProfile();
+ }catch(e){books=[{},{}];startup=''}
+}
+function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function manager(n){
+ const cmd=(id,label,i=-1)=>'<button data-do="'+id+'" data-book="'+n+'" data-idx="'+i+'">'+label+'</button>';
+ let html='<div class="mgr">';
+ if(n)html+='<div class="swatches">'+Object.entries(presets).map(([k,v])=>'<button data-preset="'+k+'"><i style="background:'+hex(v[0])+'"></i>'+k+'</button>').join('')+'</div>';
+ if(editBook===n){
+  html+='<strong>'+esc(draftName||'Name')+'</strong><div class="letters">'+Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789').map(c=>cmd('type',c)).join('')+'</div>'+cmd('space','Space')+cmd('erase','⌫')+cmd('done','Save')+cmd('cancel','Cancel');
+ }else{
+  html+=cmd('new','Save as')+cmd('copy','Copy')+cmd('import','Paste')+cmd('reset','Reset');
+  if(!n)html+='<p>Display, movement and theme settings</p>';
+  Object.keys(books[n]).forEach((name,i)=>{
+   html+='<div class="entry"><strong>'+esc(name)+(n===0&&name===startup?' • Startup':'')+'</strong>';
+   for(const [id,label] of [['load','Load'],['save','Update'],['rename','Rename'],['delete','Delete']])
+    html+=cmd(id,confirmAction===n+id+i?'Confirm':label,i);
+   if(!n)html+=cmd('auto',name===startup?'Clear startup':'Use at startup',i);
+   html+='</div>';
+  });
+ }
+ return html+'</div>';
+}
+function valuesFor(n,source){
+ const out={};
+ for(const o of displayFields){
+  if(n&&!themeKeys.includes(o.k))continue;
+  const v=source[o.k];if(v===undefined)continue;
+  if(!Number.isInteger(v)||v<(o.min||0)||v>(o.t==='rgb'?16777215:o.t==='t'?1:o.t==='s'?o.o.length-1:o.max))throw Error('Invalid value');
+  out[o.k]=v;
+ }
+ if(!Object.keys(out).length)throw Error('No settings');
+ return out;
+}
+function snapshot(n,src){
+ const out={};for(const o of displayFields)out[o.k]=o.t==='s'?o.o.indexOf(src[o.k]):Number(src[o.k]);
+ return valuesFor(n,out);
+}
+function useValues(n,source){
+ const values=valuesFor(n,source);
+ if(!host.applyDisplay(JSON.stringify(values)))throw Error('Save failed');
+ Object.assign(displayData,values);
+ for(const o of displayFields)if(o.k in values){
+  const v=values[o.k]; S[o.k]=o.t==='s'?o.o[v]:o.t==='t'?!!v:v;
+ }
+ render();
+}
+function manage(d,label){
+ if(!flushDisplay())return;
+ const n=d.preset?1:+d.book,i=+d.idx,a=d.do,book=books[n],names=Object.keys(book),name=names[i];
+ const key=n+a+i;
+ if(['delete','save','reset'].includes(a)&&confirmAction!==key){confirmAction=key;render();return}
+ confirmAction='';
+ let write=false;
+ if(d.preset){const v=presets[d.preset];useValues(1,{accent:v[0],background:v[1],surface:v[2],text:v[3],menu_opacity:100,rainbow_menu:0});return}
+ if(a==='new'||a==='rename'){editBook=n;editIndex=i;draftName=name||''}
+ if(a==='erase')draftName=draftName.slice(0,-1);
+ if(a==='space'||a==='type')draftName=(draftName+(a==='space'?' ':label)).slice(0,32);
+ if(a==='cancel')editBook=-1;
+ if(a==='done'){
+  const k=draftName.trim(),old=names[editIndex];
+  if(!k||names.includes(k)&&k!==old)throw Error('Enter a unique name');
+  if(!old&&names.length>=32)throw Error('32 saved entries maximum');
+  const data=old?book[old]:snapshot(n,S);
+  if(old){delete book[old];if(!n&&startup===old)startup=k}
+  book[k]=data;write=true;editBook=-1;
+ }
+ if(a==='delete'){delete book[name];if(!n&&startup===name)startup='';write=true}
+ if(a==='auto'){startup=startup===name?'':name;write=true}
+ if(a==='save'){book[name]=snapshot(n,S);write=true}
+ if(a==='load')useValues(n,book[name]);
+ if(a==='reset')useValues(n,snapshot(n,defaults));
+ if(a==='copy')host.copyDisplay(JSON.stringify({version:4,type:n?'theme':'display',settings:snapshot(n,S)}));
+ if(a==='import'){
+  const payload=JSON.parse(host.pasteDisplay()||'{}');
+  if(payload.type!==(n?'theme':'display'))throw Error('Paste a matching V4 profile');
+  useValues(n,payload.settings);
+ }
+ if(write&&!host.storeProfiles(!!n,JSON.stringify(book),startup)){readBooks();throw Error('Could not save')}
+ render();
+}
+
 let editing='';
 const hex=v=>'#'+(v&0xffffff).toString(16).padStart(6,'0').toUpperCase();
 function picker(o){
@@ -368,7 +476,7 @@ function handleSize(d){
  return true;
 }
 function row(o){
- if(o.t==='displayLink')return '<button class="v4link" data-section="'+o.section+'">'+o.l+'</button>';
+ if(o.t==='manager')return manager(o.book);
  if(o.t==='v4note')return '<p class="trail-note">'+o.l+'</p>';
  if(o.t==='points')return pointButtons(o);
  if(o.t==='res')return '<div id="res-content">'+resolutionPanel()+'</div>';
@@ -446,14 +554,10 @@ function flushDisplay(){
  Object.assign(displayData,pending);pending={};$('v4message').textContent='';return true;
 }
 function save(k){
- if(k==='color'&&Number.isFinite(displayData.accent)){
-  pending.accent={Red:0xff2e43,Blue:0x00a8ff,Purple:0xa06bff,Green:0x2fe08a}[S.color];
-  flushDisplay();
- }
  const field=displayFields.find(o=>o.k===k);
  if(field){
   pending[k]=field.t==='s'?field.o.indexOf(S[k]):Number(S[k]);
-  if(field.t==='rgb'){clearTimeout(saveTimer);saveTimer=setTimeout(flushDisplay,180)}
+  if(field.t==='rgb'){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{flushDisplay();sync()},120)}
   else flushDisplay();
   return;
  }
@@ -489,7 +593,7 @@ function sync(){
   const cycle=()=>style.setProperty('--a','hsl('+((Date.now()/20*S.rainbow_speed/100)%360)+',85%,65%)');
   cycle();rainbowTimer=setInterval(cycle,70);return;
  }
- if(Number.isFinite(displayData.accent)&&displayData.accent!==0xf34c64){
+ if(Number.isFinite(displayData.accent)){
   style.setProperty('--a',hex(displayData.accent));return;
  }
  document.documentElement.style.setProperty('--a',{Red:'#ff2e43',Blue:'#00a8ff',Purple:'#a06bff',Green:'#2fe08a'}[S.color]);
@@ -500,13 +604,13 @@ function nav(){
 }
 let last='Aim';
 function render(){
- $('cols').classList.toggle('settings',cur==='Settings'||cur==='Customizations');
+ $('cols').classList.toggle('settings',cur==='Settings');$('cols').classList.toggle('custom',cur==='Customizations');
  $('cols').classList.toggle('visual',cur==='Visuals');
  const visible=cur==='Visuals'&&O['ESP preview']!==false;
  if(!visible)failed=false;
  if(!visible||!playing||!canCopy||failed)stopLive();
  else if(!inline&&host){inline=true;host.live(true)}
- const y=$('page').scrollTop,changed=cur!=last;nav();last=cur;
+ const y=$('page').scrollTop,changed=cur!=last;const navY=$('nav').scrollTop;nav();$('nav').scrollTop=navY;last=cur;
  if(changed){const c=$('cols');c.classList.remove('fade');void c.offsetWidth;c.classList.add('fade')}
  $('cols').innerHTML=Object.entries(tabs[cur][1]).map(([n,rows])=>`<section class="card ${O[n]===false?'':'open'}" id="c-${n}"><button class="head" data-card="${n}">${n}<i class="arr"></i></button><div class="body">${rows.map(row).join('')}</div></section>`).join('');
  if(inline&&lastFrame)paint(lastFrame);
@@ -520,8 +624,9 @@ function fit(){
  const scale=Math.min(limit,1.4,limit*0.94*size/100);
  w.style.transform='translate(-50%,-50%) scale('+scale+')';
 }
+function selectCustomizations(){cur='Customizations';part='Camera';render();$('page').scrollTop=0}
 function openPanel(){
- readDisplay();
+ readDisplay();readBooks();editBook=-1;confirmAction='';
  draft=null;
  const w=$('wrap');
  w.style.display='grid';$('open').style.display='none';
@@ -538,10 +643,9 @@ document.onclick=e=>{
  document.querySelectorAll('.dd.open').forEach(x=>{if(x!=inside)x.classList.remove('open')});
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
- if(d.section!==undefined){
-  if(!flushDisplay())return;
-  if(host&&typeof host.displaySection==='function')host.displaySection(+d.section);
-  else $('v4message').textContent='This shortcut needs the V4.4 Android build.';
+ if(d.do||d.preset){
+  $('v4message').textContent='';
+  try{manage(d,b.textContent)}catch(e){$('v4message').textContent=e.message}
   return;
  }
  if(d.points){
@@ -566,7 +670,7 @@ document.onclick=e=>{
   else if(!inline){failed=false;render()}return
  }
  if(d.val){const k=b.closest('.dd').dataset.k;S[k]=d.val;save(k);render();return}
- if(d.tab){draft=null;cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
+ if(d.tab){editing='';draft=null;cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
  else if(d.part){part=d.part;O[part]=true;render();$('c-'+part).scrollIntoView({block:'nearest'})}
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
  else if(d.card){O[d.card]=O[d.card]===false;render()}
@@ -590,8 +694,8 @@ $('page').oninput=e=>{
 };
 $('page').onchange=e=>{
  const el=e.target,k=el.dataset.k;
- if(el.dataset.channel!==undefined){flushDisplay();return}
- if(el.type=='range'){save(k);if(k=='size')fit();if(k==='rainbow_speed')sync();return}
+ if(el.dataset.channel!==undefined){flushDisplay();sync();return}
+ if(el.type=='range'){save(k);if(k=='size')fit();if(k==='rainbow_speed'||k==='menu_opacity')sync();return}
  S[k]=el.type=='checkbox'?el.checked:el.value;save(k);sync();setTimeout(render,160);
 };
 addEventListener('resize',fit);

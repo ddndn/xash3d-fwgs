@@ -6,4 +6,5 @@ void V4_GraphicsShutdown( void );
 void V4_GraphicsUpdate( void );
 void V4_DrawDisplayFilter( void );
 void V4_DrawDiagnostics( void );
+void V4_Rainbow( rgba_t color, float phase, byte alpha );
 #endif

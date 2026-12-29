@@ -30,7 +30,7 @@ public class XashActivity extends SDLActivity {
 	// Called by the local console command on the SDL thread.
 	private static void openGraphicsCustomizations() {
 		XashActivity a = graphicsActivity.get();
-		if (a != null) a.runOnUiThread(() -> GraphicsSettings.show(a));
+		if (a != null) a.runOnUiThread(() -> { if (a.panel10!=null) a.panel10.showCustomizations(); });
 	}
 
 	private volatile MenuOverlay panel10;
@@ -99,7 +99,7 @@ public class XashActivity extends SDLActivity {
 
 	@Override
 	public void onDestroy() {
-		GraphicsSettings.dismiss(this);
+		
 		if (graphicsActivity.get() == this) graphicsActivity.clear();
 		if(panel10!=null) panel10.destroy();
 		super.onDestroy();
