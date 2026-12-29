@@ -367,6 +367,13 @@ footer small{color:#96969a;font-weight:600;flex:none}
 #wrap .brand{font-weight:700;font-size:14px;color:var(--tx);white-space:nowrap}
 @media(orientation:portrait){#wrap .logo{display:flex;height:40px;justify-content:center}
 }
+#wrap.typing{grid-template-rows:minmax(0,1fr)}
+#wrap.typing #hub-list{min-height:0;flex:1}
+#wrap.typing #nav{min-height:0;overflow-y:auto}
+#wrap.typing.narrow{grid-template-columns:minmax(0,1fr)}
+#wrap.typing.narrow aside{display:none}
+#wrap.typing.short header{display:none}
+#wrap.typing.short #hub{top:0}
 </style>
 </head>
 <body>
@@ -909,7 +916,7 @@ $('page').onchange=e=>{
  if(el.type=='range'){save(k);if(k=='size')fit();if(k==='rainbow_speed'||k==='menu_opacity')sync();return}
  S[k]=el.type=='checkbox'?el.checked:el.value;save(k);sync();render();
 };
-addEventListener('resize',fit);
+
 render();fit();
 </script>
 <script>
@@ -936,6 +943,7 @@ window.focusSystemSearch=()=>{
  return document.activeElement===q;
 };
 function keyboard(on){
+ window.searchSizing(on);
  if(host&&typeof host.searchKeyboard==='function')host.searchKeyboard(on);
  else if(on)window.focusSystemSearch();
 }
@@ -1196,12 +1204,44 @@ function view(){
  const d=document.documentElement,v=window.visualViewport;
  return{w:Math.min(innerWidth,d.clientWidth,v?v.width:innerWidth),h:Math.min(innerHeight,d.clientHeight,v?v.height:innerHeight),x:v?v.offsetLeft:0,y:v?v.offsetTop:0};
 }
+// Keep the pre-IME scale. Android resizes the popup and may also
+// shrink visualViewport, so measure the visible height only once.
+let baseline=null,releaseTimer;
+window.searchSizing=on=>{
+ clearTimeout(releaseTimer);
+ if(on){
+  if(!baseline){
+   fit();
+   const a=view();
+   baseline={width:a.w,height:a.h,scale:w.getBoundingClientRect().width/w.offsetWidth,
+             menuWidth:w.offsetWidth,menuHeight:w.offsetHeight};
+  }
+ }else{
+  // The IME dismissal animation may outlast the input's blur event.
+  releaseTimer=setTimeout(()=>{baseline=null;fit()},600);
+ }
+};
 fit=()=>{
- const a=view(),ww=w.offsetWidth,wh=w.offsetHeight;
- if(a.w<=20||a.h<=20||!ww||!wh)return;
- if(mode!==key()){mode=key();pos=read()}
- const limit=Math.min((a.w-12)/ww,(a.h-12)/wh),size=Math.max(60,Math.min(140,Number(S.size)||100))/100;
- const k=Math.min(limit,1.4,limit*.94*size),mx=Math.max(0,(a.w-ww*k)/2-6),my=Math.max(0,(a.h-wh*k)/2-6);
+ const a=view();
+ if(a.w<=20||a.h<=20||!w.offsetWidth)return;
+ if(baseline&&Math.abs(a.w-baseline.width)>Math.max(24,baseline.width*.1))baseline=null;
+ const typing=baseline&&a.h<baseline.height-2;
+ w.classList.toggle('typing',!!typing);
+ w.classList.toggle('narrow',!!typing&&baseline.menuWidth<500);
+ let k;
+ if(typing){
+  k=Math.min(baseline.scale,(a.w-12)/baseline.menuWidth);
+  w.style.width=baseline.menuWidth+'px';
+  w.style.height=Math.min(baseline.menuHeight,Math.floor((a.h-12)/k))+'px';
+ }else{
+  w.style.width='';w.style.height='';
+  if(mode!==key()){mode=key();pos=read()}
+  const limit=Math.min((a.w-12)/w.offsetWidth,(a.h-12)/w.offsetHeight);
+  k=Math.min(limit,1.4,limit*.94*Math.max(60,Math.min(140,Number(S.size)||100))/100);
+ }
+ const ww=w.offsetWidth,wh=w.offsetHeight;
+ w.classList.toggle('short',!!typing&&wh<170);
+ const mx=Math.max(0,(a.w-ww*k)/2-6),my=Math.max(0,(a.h-wh*k)/2-6);
  const x=Math.max(-mx,Math.min(mx,pos.x)),y=Math.max(-my,Math.min(my,pos.y));
  w.style.position='fixed';
  w.style.left=a.x+a.w/2+x+'px';w.style.top=a.y+a.h/2+y+'px';
@@ -1211,8 +1251,8 @@ head.onpointerdown=e=>{if(e.target.closest('button'))return;from={x:e.clientX-po
 head.onpointermove=e=>{if(from){pos={x:e.clientX-from.x,y:e.clientY-from.y};fit()}};
 head.onpointerup=head.onpointercancel=()=>{if(from)try{localStorage.setItem(key(),JSON.stringify(pos))}catch(e){}from=null};
 const later=()=>[0,150,500].forEach(t=>setTimeout(()=>fit(),t));
-addEventListener('resize',later);addEventListener('orientationchange',later);
-window.visualViewport&&visualViewport.addEventListener('resize',later);
+addEventListener('resize',fit);addEventListener('orientationchange',later);
+if(window.visualViewport){visualViewport.addEventListener('resize',fit);visualViewport.addEventListener('scroll',fit)}
 setInterval(()=>{const a=view(),now=[a.w,a.h,a.x,a.y,w.offsetWidth,w.offsetHeight].join();if(now!==sig){sig=now;fit()}},400);
 later();
 })();
