@@ -825,7 +825,8 @@ static void CL_DrawCrosshair( void )
 	int	x, y, width, height;
 	float xscale, yscale;
 
-	if( !clgame.ds.pCrosshair || !cl_crosshair.value )
+	if( !clgame.ds.pCrosshair || !cl_crosshair.value ||
+		( !cls.spectator && !cl.intermission && Cvar_VariableValue("v4_rainbow_cross") ) )
 		return;
 
 	// any camera on or client is died

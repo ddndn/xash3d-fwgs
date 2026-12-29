@@ -169,7 +169,7 @@ input[type=range]{touch-action:pan-y}
 #res-content button:disabled{opacity:.36}
 #res-content .trail-note{margin-top:9px}
 @media(orientation:portrait){#cols.settings{display:block}}
- .logo{position:relative}.logo:after{content:'V4.5';position:absolute;right:12px;font-size:11px;font-weight:700;letter-spacing:.6px}
+ .logo{position:relative}.logo:after{content:'V4.6';position:absolute;right:12px;font-size:11px;font-weight:700;letter-spacing:.6px}
 #nav{min-height:0}.nav[data-tab="Customizations"]{color:var(--a);font-size:13px}
 #nav .subs{max-height:none}
 .v4link{display:flex;justify-content:space-between;align-items:center;width:100%;background:#232323;margin:6px 0;padding:11px 9px;border-radius:5px;color:#fff;font-size:13px;text-align:left}
@@ -232,13 +232,11 @@ const r=(k,l,v,min,max,u,need)=>(S[k]=v,{k,l,min,max,u,need,t:'r'});
 const s=(k,l,o)=>(S[k]=o[0],{k,l,o,t:'s'});
 const bone=['Head','Neck','Chest','Stomach','Pelvis'],who=['Enemies','Teammates','Both'];
 const points=(k,v=1)=>(S[k]=v,{t:'points',k,def:v});
-S.resolution=0;
 S.steam='Unavailable';
 const rgb=(k,l,v)=>(S[k]=v,{k,l,t:'rgb',def:v});
 const tabs={
 Aim:['<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',{
- 'Aimbot':[t('aim','Enable aimbot'),r('afov','FOV',15,1,40,'%','aim'),r('smooth','Smoothness',4,1,20,'','aim'),t('nofire','Aim without firing'),t('avis','Visible only',true),s('at','Target',who),points('ap')],
- 'Silent aim':[t('sil','Enable silent aim'),r('sfov','FOV',30,1,40,'%','sil'),t('rage','Rage mode'),t('svis','Visible only',true),s('st','Target',who),points('sp')],
+ 'Aimbot':[t('aim','Enable aimbot'),t('sil','Silent aim'),t('rage','Rage mode'),r('afov','FOV',15,1,40,'%','aim'),r('smooth','Smoothness',4,1,20,'','aim'),t('nofire','Aim without firing'),t('avis','Visible only',true),s('at','Target',who),points('ap')],
  'Prediction':[t('pred','Enable prediction',true),r('lead','Lead',80,0,250,'ms','pred')]}],
 Visuals:['<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',{
  'Player ESP':[t('esp','Enable ESP',true),t('box','Bounding box',true),s('style','Box style',['Full','Corners','Rounded']),t('outline','Box outline',true),t('fill','Box background',true),t('skel','Skeleton'),t('snap','Snap lines',true),t('nick','Nickname',true),t('dl','Distance labels',true),r('dist','Max distance',100,0,500,'m'),t('enemies','Show enemies',true),t('mates','Show teammates'),r('history','Last seen',750,0,1000,'ms')],
@@ -266,8 +264,7 @@ Misc:['<path d="M5 12h.01M12 12h.01M19 12h.01"/>',{
  'Triggerbot':[t('trig','Enable triggerbot'),s('tt','Target',who),points('tb',4),r('rep','Interval',120,40,500,'ms','trig')],
  'Effects':[t('flash','No flash'),t('smoke','No smoke')]}],
 Settings:['<path d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4"/>',{
- 'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])],
- 'Resolution':[{k:'resolution',t:'res'}]}]
+ 'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])]}]
 };
 const displayFields=[];
 function displayGroup(rows){
@@ -289,8 +286,13 @@ delete tabs.Visuals[1]['ESP colors'];
 tabs.Customizations[1]['Model colors'].push(...tabs.Visuals[1].Chams.splice(2));
 tabs.Customizations[1].Theme.unshift(tabs.Settings[1].Menu[0]);
 
-delete tabs.Settings[1].Menu;
-tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS • local practice'),{t:'v4note',l:'Hold crouch while moving in a locally hosted game.'}]));
+delete tabs.Settings;
+function foldCustom(name){
+ editing='';
+ for(const k of Object.keys(tabs.Customizations[1])) O[k]=k===name;
+}
+for(const name of Object.keys(tabs.Customizations[1])) O[name]=name==='Camera';
+tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS'),{t:'v4note',l:'Hold crouch while moving on the ground.'}]));
 const themeKeys=['accent','background','surface','text','menu_opacity','rainbow_menu'];
 const presets={
  Carbon:[0xff2e43,0x101010,0x181818,0xf0f2f8],
@@ -423,63 +425,11 @@ function pointButtons(o){
  ).join('')+'</div></div></div></div>';
 }
 function pointLabel(mask){return bone.filter((_,i)=>mask&(1<<i)).join(', ')}
-const modes=[[800,600],[960,540],[1024,768],[1280,720],[1600,900],[1920,1080]];
-let nativeWidth=0,nativeHeight=0,liveSize=0,axis=0,draft=null,replaceDigit=true;
-const sizeText=(w,h)=>w+' × '+h;
-const sceneDims=code=>code>1?[code>>12,code&4095]:[nativeWidth,nativeHeight];
-function setResolution(w,h,live){
- nativeWidth=w;nativeHeight=h;liveSize=live;
-
- if($('res-content'))$('res-content').innerHTML=resolutionPanel();
-}
-function resolutionPanel(){
- const native=sizeText(nativeWidth,nativeHeight);
- const failed=liveSize===-2;
- let status=liveSize===0?'Waiting for renderer':(liveSize===-1||liveSize===-3)?'Native only on this renderer':failed?'Scene buffer failed · choose a smaller size':'Rendering at '+sizeText(...sceneDims(liveSize));
- const current=S.resolution||1;
- if(liveSize>1&&current>1&&liveSize!==current)status+=' · requested '+sizeText(...sceneDims(current));
- let html='<div class="res-status" role="status">'+status+'</div>';
- html+='<button class="res-native" data-res="1" aria-pressed="'+(current===1&&liveSize===1)+'">Native <span>'+native+'</span></button>';
- html+='<div class="res-grid">'+modes.map(([w,h])=>{
-  const code=w*4096+h;
-  return '<button data-res="'+code+'" aria-pressed="'+(current===code&&!failed)+'">'+sizeText(w,h)+'</button>';
- }).join('')+'</div>';
- const values=draft||sceneDims(current);
- html+='<div class="res-label">Custom resolution</div><div class="axes">'+['Width','Height'].map((label,i)=>
-  '<button data-axis="'+i+'" aria-pressed="'+!!(draft&&axis===i)+'"><small>'+label+'</small>'+(values[i]||'–')+'</button>'
- ).join('')+'</div>';
- if(draft){
-  const valid=+draft[0]>=320&&+draft[1]>=200&&+draft[0]<=4095&&+draft[1]<=4095;
-  html+='<div class="keypad">'+['1','2','3','4','5','6','7','8','9','Clear','0','⌫'].map(d=>'<button data-digit="'+d+'">'+d+'</button>').join('')+'</div>';
-  html+='<div class="res-grid"><button data-cancel-size="1">Cancel</button><button class="apply" data-apply-size="1" '+(valid?'':'disabled')+'>Apply</button></div>';
-  if(!valid)html+='<p class="trail-note">Minimum 320 × 200. Up to 4095 per side.</p>';
- }
- return html+'<p class="trail-note">Stretches only the 3D scene to fill the screen. HUD and touch controls stay at native resolution.</p>';
-}
-function handleSize(d){
- if(d.res || d.applySize){
-  const code=d.res?+d.res:(+draft[0]*4096 + +draft[1]);
-  S.resolution=code;save('resolution');draft=null;
- }else if(d.axis!==undefined){
-  if(!draft)draft=sceneDims(S.resolution).map(String);
-  axis=+d.axis;replaceDigit=true;
- }else if(d.digit!==undefined&&draft){
-  const key=d.digit;
-  if(key==='Clear')draft[axis]='';
-  else if(key==='⌫')draft[axis]=draft[axis].slice(0,-1);
-  else draft[axis]=((replaceDigit?'':draft[axis])+key).replace(/^0+/,'').slice(0,4);
-  replaceDigit=false;
- }else if(d.cancelSize)draft=null;
- else return false;
- $('res-content').innerHTML=resolutionPanel();
- if(d.axis!==undefined)$('res-content').querySelector('.keypad').scrollIntoView({block:'nearest'});
- return true;
-}
 function row(o){
+ if((o.k==='sil'&&!S.aim)||(o.k==='rage'&&!(S.aim&&S.sil))||(S.aim&&S.sil&&['smooth','nofire'].includes(o.k)))return '';
  if(o.t==='manager')return manager(o.book);
  if(o.t==='v4note')return '<p class="trail-note">'+o.l+'</p>';
  if(o.t==='points')return pointButtons(o);
- if(o.t==='res')return '<div id="res-content">'+resolutionPanel()+'</div>';
  if(o.t==='timingInfo')return `<p id="timing-status" class="trail-note">${timingText}</p><p class="trail-note">Requests lag compensation and at least 100 updates/s. Turn off to restore your previous settings.</p>`;
  if(o.t==='rgb')return picker(o);
  if(o.t==='hint')return '<p class="trail-note">Trail shows past positions. The server decides which hits count.</p>';
@@ -500,7 +450,7 @@ function row(o){
  return `<div class="field"><div><span>${o.l}</span><output>(${S[o.k]}${o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
 }
 let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
-const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing", "tt", "resolution"];
+const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing", "tt"];
 const controls=[];Object.values(tabs).forEach(t=>Object.values(t[1]).forEach(rows=>controls.push(...rows)));
 let waiting=false,keyTimer=0,keyLabel='',keyStatus='';
 function keyDone(message){
@@ -624,10 +574,9 @@ function fit(){
  const scale=Math.min(limit,1.4,limit*0.94*size/100);
  w.style.transform='translate(-50%,-50%) scale('+scale+')';
 }
-function selectCustomizations(){cur='Customizations';part='Camera';render();$('page').scrollTop=0}
+function selectCustomizations(){cur='Customizations';part='Camera';foldCustom(part);render();$('page').scrollTop=0}
 function openPanel(){
  readDisplay();readBooks();editBook=-1;confirmAction='';
- draft=null;
  const w=$('wrap');
  w.style.display='grid';$('open').style.display='none';
  resetPreview();
@@ -653,7 +602,6 @@ document.onclick=e=>{
   if(mask){S[d.points]=mask;save(d.points);b.setAttribute('aria-pressed',!!(mask&+d.bit));inside.querySelector('.dd-btn span').textContent=pointLabel(mask)}
   return;
  }
- if(handleSize(d))return;
  if(d.paint){
   const y=b.getBoundingClientRect().top;
   editing=editing===d.paint?'':d.paint;render();
@@ -670,10 +618,10 @@ document.onclick=e=>{
   else if(!inline){failed=false;render()}return
  }
  if(d.val){const k=b.closest('.dd').dataset.k;S[k]=d.val;save(k);render();return}
- if(d.tab){editing='';draft=null;cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
- else if(d.part){part=d.part;O[part]=true;render();$('c-'+part).scrollIntoView({block:'nearest'})}
+ if(d.tab){editing='';cur=d.tab;part=Object.keys(tabs[cur][1])[0];render();$('page').scrollTop=0}
+ else if(d.part){part=d.part;if(cur==="Customizations")foldCustom(part);O[part]=true;render();$('c-'+part).scrollIntoView({block:'nearest'})}
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
- else if(d.card){O[d.card]=O[d.card]===false;render()}
+ else if(d.card){if(cur==='Customizations'){part=d.card;foldCustom(O[part]===false?part:'')}else O[d.card]=O[d.card]===false;render()}
  else if(d.id){requestKey(d.id=='r'?1:2)}
  else if(b.id=='x'&&host){playing=false;stopLive();flushDisplay();host.close(0)}
  else if(!host)vis(b.id=='open');

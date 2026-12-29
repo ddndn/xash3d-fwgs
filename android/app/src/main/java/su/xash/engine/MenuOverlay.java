@@ -55,8 +55,7 @@ final class MenuOverlay {
     private static boolean isPaletteIndex(int key) {
         return (key>=44 && key<54) || (key>=59 && key<62);
     }
-    private final float[] edits = new float[65];
-    private int lastWidth=-1, lastHeight=-1, lastScene=-1;
+    private final float[] edits = new float[64];
     private int lastInterp=-1, lastRate=-1, lastLC=-1, lastNoInterp=-1;
     private volatile boolean opened;
     private boolean playing, refresh = true;
@@ -385,7 +384,7 @@ final class MenuOverlay {
         }
         @JavascriptInterface public void change(int key,float value) {
             synchronized(MenuOverlay.this) {
-                if(opened && key>=0 && key<edits.length && value>=0 && value<=((isPaletteIndex(key) || key==64) ? 0xFFFFFF : 10000))
+                if(opened && key>=0 && key<edits.length && value>=0 && value<=((isPaletteIndex(key)) ? 0xFFFFFF : 10000))
                     edits[key]=value;
             }
         }
@@ -421,17 +420,11 @@ final class MenuOverlay {
         if(!destroyed && opened) panel.evaluateJavascript(js,null);
     }
 
-    // Rendering resolution is owned by the renderer. Leave the SDL surface and input at native size.
     synchronized float[] exchange(float[] values,long id,boolean active) {
         int n=edits.length;
         final int labelOffset = n + 36;
         final int timing = labelOffset + playerLabel.length;
-        if(!ready || destroyed || values.length != timing+7) return null;
-        int width=(int)values[timing+4],height=(int)values[timing+5],scene=(int)values[timing+6];
-        if(opened && (refresh || width!=lastWidth || height!=lastHeight || scene!=lastScene)) {
-            lastWidth=width; lastHeight=height; lastScene=scene;
-            ui.post(() -> send("setResolution("+width+","+height+","+scene+")"));
-        }
+        if(!ready || destroyed || values.length != timing+4) return null;
         if(opened) {
             int ms=Math.round(values[timing]*1000f);
             int rate=Math.round(values[timing+1]);

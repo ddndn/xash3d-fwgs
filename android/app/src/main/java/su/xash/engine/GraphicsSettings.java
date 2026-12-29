@@ -59,7 +59,7 @@ public final class GraphicsSettings {
         new Field("spin_direction", "Direction", 0, 0, 1),
         new Field("model_tint", "Local player highlights", 0, 0, 1),
         new Field("model_rgb", "Highlight color", 5297838, 0, 16777215),
-        new Field("sgs", "Local ground strafe", 0, 0, 1),
+        new Field("sgs", "Ground strafe", 0, 0, 1),
     };
     private static final Field[] UI = {
         new Field("accent", "Accent", 0xF34C64, 0, 0xFFFFFF),

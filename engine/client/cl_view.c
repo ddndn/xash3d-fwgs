@@ -312,15 +312,6 @@ static void V_GetRefParams( ref_params_t *fd, ref_viewpass_t *rvp )
 	// viewport itself remains in screen coordinates for the client and HUD.
 	float viewWidth = clgame.viewport[2], viewHeight = clgame.viewport[3];
 	qboolean wide = refState.wideScreen;
-#if XASH_ANDROID
-	int live = (int)Cvar_VariableValue( "z0h1xx3d_scene_live" );
-	if( live > 1 && (live >> 12) && (live & 4095) && refState.width > 0 && refState.height > 0 )
-	{
-		viewWidth *= (float)(live >> 12) / refState.width;
-		viewHeight *= (float)(live & 4095) / refState.height;
-		wide = viewWidth * 3 != viewHeight * 4 && viewWidth * 4 != viewHeight * 5;
-	}
-#endif
 	// Camera previews preserve the client zoom value and never change HUD dimensions.
 	qboolean cameraOverride = false;
 	if( !cls.spectator && !cls.demoplayback && !cl.background && !fd->onlyClientDraw )

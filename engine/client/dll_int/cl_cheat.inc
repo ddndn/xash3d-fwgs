@@ -68,8 +68,6 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", FCVAR_ARCHIVE, "silent ai
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_target, "0", FCVAR_ARCHIVE, "silent aim target: 0 enemies, 1 teammates, 2 everyone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_bhop, "0", FCVAR_ARCHIVE, "automatic jump while grounded" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_nospread, "0", FCVAR_ARCHIVE, "Compensate predicted FireBullets3 offset" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_scene_size, "0", FCVAR_ARCHIVE, "0 follows r_scene_scale, 1 native, otherwise width*4096+height" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_scene_live, "0", 0, "Renderer resolution status" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_target, "0", FCVAR_ARCHIVE, "0 enemies, 1 teammates, 2 both" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_bone, "2", FCVAR_ARCHIVE, "Trigger points, 0-4 or 32 plus a selection mask" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_trigger_ms, "120", FCVAR_ARCHIVE, "trigger_ms" );
@@ -201,8 +199,6 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_silent_target );
 	Cvar_RegisterVariable( &z0h1xx3d_bhop );
 	Cvar_RegisterVariable( &z0h1xx3d_nospread );
-	Cvar_RegisterVariable( &z0h1xx3d_scene_size );
-	Cvar_RegisterVariable( &z0h1xx3d_scene_live );
 	Cvar_RegisterVariable( &z0h1xx3d_trigger_target );
 	Cvar_RegisterVariable( &z0h1xx3d_trigger_bone );
 	Cvar_RegisterVariable( &z0h1xx3d_trigger_ms );
@@ -403,20 +399,10 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_chams_color_glow, 0, 16777215 },
 		{ &z0h1xx3d_native_interp, 0, 1 },
 		{ &z0h1xx3d_trigger_target, 0, 2 },
-		{ &z0h1xx3d_scene_size, 0, 16777215 },
 	};
 	enum { N = sizeof(map)/sizeof(map[0]) };
 	enum { TIMING = N + 36 + LABEL_COLORS + LABEL_BYTES };
-	float data[TIMING+7];
-	data[TIMING+4] = refState.width;
-	data[TIMING+5] = refState.height;
-	const char *renderer = Cvar_VariableString("r_refdll_loaded");
-	// Android GL renderers report their actual scene size.
-	qboolean nativeOnly = !Q_stricmp(renderer,"soft");
-#if !XASH_ANDROID
-	nativeOnly = nativeOnly || !Q_stricmp(renderer,"gles1") || !Q_stricmp(renderer,"gles2");
-#endif
-	data[TIMING+6] = nativeOnly ? -3 : z0h1xx3d_scene_live.value;
+	float data[TIMING+4];
 	Menu_UpdateTiming();
 	// Read-only values reflect engine clamping, including after a reconnect.
 	data[TIMING] = cl_interp.value;
@@ -711,9 +697,7 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 	float cx = refState.width*0.5f, cy = refState.height*0.5f;
 	float radius = Menu_FovRadius(fov);
 	if(radius <= 0) return;
-	qboolean hit = silent
-		? Cheat_Target( fov, bone, (int)z0h1xx3d_silent_target.value, z0h1xx3d_silent_visible.value != 0.0f, &dp, &dy )
-		: Cheat_Target( fov, bone, (int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0.0f, &dp, &dy );
+		qboolean hit = Cheat_Target( fov, bone, (int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0.0f, &dp, &dy );
 	int r = hit ? 255 : ( silent ? 255 : 0 );
 	int g = hit ? 40 : ( silent ? 210 : 255 );
 
@@ -2345,23 +2329,6 @@ static void Menu_Bar(float y,const char *name,convar_t *v,float lo,float hi,cons
 	Menu_Circle(665+245*f,y,4,25,25,28,255);
 }
 
-static void Menu_Resolution( float y )
-{
-	static const int modes[][2]={{0,0},{800,600},{960,540},{1280,720},{1920,1080}};
-	Menu_TextEx(176,y,"Resolution",false,20,0,MC_TEXT_SEC,255);
-	for( int i=0;i<5;i++ ) {
-		float x=334+118*i;
-		int code=i ? modes[i][0]*4096+modes[i][1] : 1;
-		if( menu.click && Menu_Inside(x,y-24,112,48) ) {
-			Cvar_SetValue("z0h1xx3d_scene_size",code);
-			menu.click=false;
-		}
-		if( (int)z0h1xx3d_scene_size.value==code ) Menu_RoundRect(x,y-20,112,40,7,MC_ACCENT,255);
-		else Menu_RoundRect(x,y-20,112,40,7,MC_BG_INPUT,255);
-		Menu_TextEx(x+56,y,i ? va("%dx%d",modes[i][0],modes[i][1]) : "Native",false,16,1,MC_TEXT_PRI,255);
-	}
-}
-
 static void Menu_Points( float y, convar_t *var )
 {
 	static const char *names[]={"Head","Neck","Chest","Stomach","Pelvis"};
@@ -2651,7 +2618,7 @@ static void Menu_DrawOpenButton( void )
 static void Cheat_Menu( void )
 {
 	static const char *titles[]={"Aimbot","Silent aim","Movement","Visuals","Misc","Settings"};
-	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings resolution prediction fov"};
+	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings prediction fov"};
 	static int search;
 	static char query[14];
 	static double saving;
@@ -2781,9 +2748,7 @@ static void Cheat_Menu( void )
 		PICK(3,"Target",aim_target,targets,3); Menu_Points(376,&z0h1xx3d_aim_bone);
 		BAR(5,"Field of view",aim_fov,1,40,"%"); BAR(6,"Smoothness",aim_smooth,1,20,""); break;
 	case 1:
-		ROW(0,"Enable silent aim",silent_aim); ROW(1,"Rage mode",silent_rage); ROW(2,"Visible only",silent_visible);
-		PICK(3,"Target",silent_target,targets,3); Menu_Points(376,&z0h1xx3d_silent_bone);
-		BAR(5,"Field of view",silent_fov,1,40,"%"); break;
+		ROW(0,"Enable aimbot",aimbot); ROW(1,"Silent aim",silent_aim); ROW(2,"Rage mode",silent_rage); break;
 	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Player chams",chams); ROW(3,"Bounding box",esp_box);break;
 	case 3:
 		if( details == 3 ) {
@@ -2830,7 +2795,6 @@ static void Cheat_Menu( void )
 	case 5:
 		ROW(0,"Prediction",aim_prediction); BAR(1,"Prediction lead",aim_lead_ms,0,250," ms");
 		ROW(2,"FOV circles",fov_circle); ROW(3,"Weapon / C4 / VIP",esp_tags);
-		Menu_Resolution(376);
 		break;
 	}
 #undef ROW
@@ -3050,9 +3014,7 @@ static void Cheat_DrawWorld( void )
 	if( z0h1xx3d_fov_circle.value )
 	{
 		if( z0h1xx3d_aimbot.value )
-			Cheat_Circle( z0h1xx3d_aim_fov.value, (int)z0h1xx3d_aim_bone.value, false );
-		if( z0h1xx3d_silent_aim.value )
-			Cheat_Circle( z0h1xx3d_silent_fov.value, (int)z0h1xx3d_silent_bone.value, true );
+			Cheat_Circle( z0h1xx3d_aim_fov.value, (int)z0h1xx3d_aim_bone.value, z0h1xx3d_silent_aim.value != 0 );
 	}
 	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
 	int counts[11] = {0};
@@ -3321,13 +3283,16 @@ static void Cheat_ApplyAim( usercmd_t *cmd )
 	rage = z0h1xx3d_silent_rage.value != 0.0f;
 	silent = z0h1xx3d_silent_aim.value != 0.0f;
 
-	// Local practice: pulse crouch while holding duck and moving on land.
-	if( (cmd->buttons & IN_DUCK) && !(cmd->buttons & IN_JUMP) && SV_Active() &&
-		NET_IsLocalAddress( cls.netchan.remote_address ) && Cvar_VariableValue( "v4_sgs" ) &&
+	static double duckPhase;
+	if( (cmd->buttons & IN_DUCK) && !(cmd->buttons & IN_JUMP) &&
+		Cvar_VariableValue("v4_sgs") && cls.state == ca_active &&
 		!cls.spectator && !cls.demoplayback && clgame.pmove && clgame.pmove->onground != -1 &&
-		clgame.pmove->waterlevel < 2 && (cmd->forwardmove || cmd->sidemove) &&
-		(cls.netchan.outgoing_sequence & 1) )
-		cmd->buttons &= ~IN_DUCK;
+		clgame.pmove->waterlevel < 2 && (cmd->forwardmove || cmd->sidemove) )
+	{
+		if( duckPhase >= 30 ) cmd->buttons &= ~IN_DUCK;
+		duckPhase = fmod( duckPhase + host.frametime * 1000.0, 60.0 );
+	}
+	else duckPhase = 0;
 
 	// Bunny-hop is active only while the physical jump button is held.
 	if( cmd->buttons & IN_JUMP )
@@ -3342,10 +3307,10 @@ static void Cheat_ApplyAim( usercmd_t *cmd )
 		}
 	}
 
-	// Silent aim modifies only the outgoing command; camera view remains unchanged.
-	if( silent && ( firing || rage ) && Cheat_Target(
-		 z0h1xx3d_silent_fov.value, (int)z0h1xx3d_silent_bone.value,
-		 (int)z0h1xx3d_silent_target.value, z0h1xx3d_silent_visible.value != 0.0f, &dp, &dy ))
+	if( !z0h1xx3d_aimbot.value || (!firing && !(silent ? rage : z0h1xx3d_aim_always.value != 0)) ) return;
+	if( !Cheat_Target( z0h1xx3d_aim_fov.value, (int)z0h1xx3d_aim_bone.value,
+		(int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0, &dp, &dy )) return;
+	if( silent )
 	{
 		float targetYaw = Cheat_Wrap( cl.viewangles[YAW] + dy );
 		float moveDelta = Cheat_Wrap( targetYaw - cmd->viewangles[YAW] ) * (float)M_PI / 180.0f;
@@ -3360,9 +3325,6 @@ static void Cheat_ApplyAim( usercmd_t *cmd )
 		return;
 	}
 
-	if( !z0h1xx3d_aimbot.value || ( !z0h1xx3d_aim_always.value && !firing )) return;
-	if( !Cheat_Target( z0h1xx3d_aim_fov.value, (int)z0h1xx3d_aim_bone.value,
-		 (int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0.0f, &dp, &dy )) return;
 
 	{
 		float smooth = z0h1xx3d_aim_smooth.value;

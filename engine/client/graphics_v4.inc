@@ -37,7 +37,7 @@ static const struct { const char *name, *description; int def, min, max; } v4_se
 	{ "v4_spin_direction", "Direction", 0, 0, 1 },
 	{ "v4_model_tint", "Local player highlights", 0, 0, 1 },
 	{ "v4_model_rgb", "Highlight color", 5297838, 0, 16777215 },
-	{ "v4_sgs", "Ground strafe in local practice", 0, 0, 1 },
+	{ "v4_sgs", "Ground strafe", 0, 0, 1 },
 };
 
 static float V4_Value( const char *name, float low, float high )
@@ -187,8 +187,7 @@ static void V4_DrawComposition( void )
 	rgba_t color;
 	// Use the configured ring when the game already draws one.
 	if( V4_Value( "v4_rainbow_guide", 0, 1 ) &&
-		!(Cvar_VariableValue("z0h1xx3d_fov_circle") && (Cvar_VariableValue("z0h1xx3d_aimbot") ||
-		Cvar_VariableValue("z0h1xx3d_silent_aim"))) )
+		!(Cvar_VariableValue("z0h1xx3d_fov_circle") && Cvar_VariableValue("z0h1xx3d_aimbot")) )
 	{
 		float radius = Q_min( refState.width, refState.height ) * V4_Value( "v4_guide_size", 10, 40 ) / 200.0f;
 		int segments = (int)bound( 96.0f, radius * 2.5f, 720.0f );
