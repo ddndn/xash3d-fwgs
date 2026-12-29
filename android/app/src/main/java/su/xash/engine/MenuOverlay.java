@@ -107,7 +107,7 @@ final class MenuOverlay {
         launcher.setAnimationStyle(0);
         launcher.setSplitTouchEnabled(true);
         // A separate application window keeps the panel above the SDL SurfaceView.
-        // Leave keyboard focus with SDL so the game and live preview keep running.
+        // Keep SDL focused except while the search field is editing.
         sheet = new FrameLayout(owner);
         menuWindow = new PopupWindow(sheet, ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT, false);
@@ -125,6 +125,9 @@ final class MenuOverlay {
         panel = new WebView(owner);
         panel.setVisibility(View.INVISIBLE);
         panel.setBackgroundColor(Color.TRANSPARENT);
+        panel.setFocusable(true);
+        panel.setFocusableInTouchMode(true);
+        menuWindow.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         panel.getSettings().setAllowFileAccess(false);
         panel.getSettings().setAllowContentAccess(false);
         panel.getSettings().setBlockNetworkLoads(true);
@@ -320,6 +323,7 @@ final class MenuOverlay {
     private synchronized void hidePanel(int mode) {
         if(destroyed) return;
         ticket++;
+        releaseKeyboard();
         opening = opened = false;
         stopCapture();
         preview=(playing && mode==2)?2:0;
@@ -336,7 +340,59 @@ final class MenuOverlay {
         return false;
     }
 
+    // Only the UI thread changes the popup flags. Ignore stale callbacks after
+    // the user leaves Search, closes the panel or taps the field again.
+    private int keyboardRequest;
+
+    private android.view.inputmethod.InputMethodManager keyboard() {
+        return (android.view.inputmethod.InputMethodManager)
+                activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
+    }
+
+    private void releaseKeyboard() {
+        ++keyboardRequest;
+        if (!menuWindow.isFocusable()) return;
+        android.view.inputmethod.InputMethodManager ime = keyboard();
+        if (ime != null && panel.getWindowToken() != null)
+            ime.hideSoftInputFromWindow(panel.getWindowToken(), 0);
+        panel.clearFocus();
+        menuWindow.setFocusable(false);
+        menuWindow.setInputMethodMode(PopupWindow.INPUT_METHOD_FROM_FOCUSABLE);
+        if (menuWindow.isShowing()) menuWindow.update();
+    }
+
+    private void focusSearch(int request, int attempt) {
+        if (destroyed || !opened || request != keyboardRequest || !menuWindow.isShowing()) return;
+        if (!panel.hasWindowFocus() || !panel.requestFocus()) {
+            if (attempt < 20) ui.postDelayed(() -> focusSearch(request, attempt+1), 40);
+            else releaseKeyboard();
+            return;
+        }
+        panel.evaluateJavascript("focusSystemSearch()", result -> {
+            if (destroyed || !opened || request != keyboardRequest) return;
+            if (!"true".equals(result)) { releaseKeyboard(); return; }
+            panel.postOnAnimation(() -> {
+                if (destroyed || !opened || request != keyboardRequest) return;
+                android.view.inputmethod.InputMethodManager ime = keyboard();
+                if (ime != null && !ime.showSoftInput(panel, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        && attempt < 20)
+                    ui.postDelayed(() -> focusSearch(request, attempt+1), 40);
+            });
+        });
+    }
+
     final class Controls {
+        @JavascriptInterface public void searchKeyboard(boolean show) {
+            ui.post(() -> {
+                if (destroyed || !opened || !menuWindow.isShowing()) return;
+                if (!show) { releaseKeyboard(); return; }
+                menuWindow.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
+                menuWindow.setFocusable(true);
+                menuWindow.update();
+                focusSearch(++keyboardRequest, 0);
+            });
+        }
+
         @JavascriptInterface public String displaySettings() {
             return GraphicsSettings.panelState(activity);
         }
@@ -540,6 +596,7 @@ final class MenuOverlay {
     }
 
     void destroy() {
+        releaseKeyboard();
         destroyed=true;
         stopCapture();
         menuWindow.dismiss();

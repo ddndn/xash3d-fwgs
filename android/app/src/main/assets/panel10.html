@@ -838,6 +838,7 @@ function fit(){
 }
 function selectCustomizations(){cur='Style';view=part='Camera';O['ESP preview']=false;foldCustom(part);render();$('page').scrollTop=0}
 function openPanel(){
+ if(window.resetSearch)window.resetSearch();
  readDisplay();readBooks();editBook=-1;confirmAction='';
  const w=$('wrap');
  w.style.display='grid';$('open').style.display='none';
@@ -915,7 +916,7 @@ render();fit();
 (()=>{
 const x=$('x');
 x.insertAdjacentHTML('beforebegin','<button class="tool" id="q-open">Search</button><button class="tool" id="on-open">Active</button>');
-x.parentElement.insertAdjacentHTML('afterend','<div id="hub"><input id="q" placeholder="Search settings" aria-label="Search settings"><div id="hub-list"></div></div>');
+x.parentElement.insertAdjacentHTML('afterend','<div id="hub"><input id="q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Search settings" aria-label="Search settings"><div id="hub-list"></div></div>');
 const hub=$('hub'),q=$('q'),list=$('hub-list');let mode='';
 function all(){
  const seen=new Set(),out=[];
@@ -929,10 +930,28 @@ function draw(){
  shown=all().filter(h=>mode==='on'?h.o.t==='t'&&S[h.o.k]:(h.o.l+' '+h.card).toLowerCase().includes(term));
  list.innerHTML=shown.map((h,i)=>`<div class="hit"><button class="go" data-i="${i}">${h.o.l}<small>${h.tab} › ${h.card}</small></button>${mode==='on'?`<button class="off" data-off="${i}">Turn off</button>`:''}</div>`).join('')||`<p class="trail-note">${mode==='on'?'Nothing is turned on.':'No setting matches that. Try a shorter word.'}</p>`;
 }
+window.focusSystemSearch=()=>{
+ if(mode!=='find'||!hub.classList.contains('show'))return false;
+ q.focus({preventScroll:true});
+ return document.activeElement===q;
+};
+function keyboard(on){
+ if(host&&typeof host.searchKeyboard==='function')host.searchKeyboard(on);
+ else if(on)window.focusSystemSearch();
+}
+q.addEventListener('click',()=>keyboard(true));
+q.addEventListener('blur',()=>keyboard(false));
+q.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();q.blur()}
+});
+window.resetSearch=()=>{
+ if(mode)show(mode);
+};
 function show(m){
+ if(mode==='find'){q.blur();keyboard(false)}
  mode=mode===m?'':m;hub.classList.toggle('show',!!mode);
  q.style.display=mode==='find'?'':'none';q.value='';
- if(mode)draw();if(mode==='find')q.focus();
+ if(mode)draw();if(mode==='find')keyboard(true);
 }
 function jump({o,tab,card}){
  show(mode);cur=tab;part=card;editing='';
