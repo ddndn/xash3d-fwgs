@@ -22,6 +22,7 @@
 
 -keep class su.xash.engine.XashActivity {
     float[] getWindowInsets();
+    static void openGraphicsCustomizations();
     float[] syncOverlay(float[], long, boolean);
     java.lang.String loadAndroidID();
     java.lang.String getAndroidID();

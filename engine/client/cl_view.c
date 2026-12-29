@@ -20,6 +20,7 @@ GNU General Public License for more details.
 #include "vgui_draw.h"
 #include "sound.h"
 #include "input.h" // touch
+#include "graphics_v4.h"
 #include "platform/platform.h" // GL_UpdateSwapInterval
 
 /*
@@ -320,8 +321,28 @@ static void V_GetRefParams( ref_params_t *fd, ref_viewpass_t *rvp )
 		wide = viewWidth * 3 != viewHeight * 4 && viewWidth * 4 != viewHeight * 5;
 	}
 #endif
+	// Camera previews preserve the client zoom value and never change HUD dimensions.
+	qboolean cameraOverride = false;
+	if( SV_Active() && cl.maxclients == 1 && !cls.spectator && !cls.demoplayback && !cl.background )
+	{
+		static const float aspects[] = { 0, 4.0f/3, 5.0f/4, 16.0f/9, 16.0f/10, 21.0f/9 };
+		float selection = Cvar_VariableValue( "v4_aspect" );
+		int preset = isfinite( selection ) ? (int)bound( 0.0f, selection, 6.0f ) : 0;
+		float ratio = preset == 6 ? Cvar_VariableValue( "v4_ratio" ) / 100.0f : aspects[preset];
+		if( preset && isfinite( ratio ) && ratio >= 1.0f && ratio <= 3.2f && viewHeight > 0 )
+		{
+			viewWidth = viewHeight * ratio;
+			wide = ratio > 1.35f;
+		}
+		float camera = Cvar_VariableValue( "v4_fov" );
+		if( Cvar_VariableValue( "v4_camera" ) && isfinite( camera ) && fabsf( cl.local.scr_fov - 90.0f ) < 0.5f )
+		{
+			rvp->fov_x = bound( 60.0f, camera, 120.0f );
+			cameraOverride = true;
+		}
+	}
 	rvp->fov_y = V_CalcFov( &rvp->fov_x, viewWidth, viewHeight );
-	if( wide && r_adjust_fov.value )
+	if( wide && r_adjust_fov.value && !cameraOverride )
 		V_AdjustFov( &rvp->fov_x, &rvp->fov_y, viewWidth, viewHeight, false );
 
 	rvp->flags = 0;
@@ -558,6 +579,7 @@ void V_PostRender( void )
 	if( cls.state == ca_active && cls.signon == SIGNONS && cls.scrshot_action != scrshot_mapshot )
 	{
 		SCR_TileClear();
+		V4_DrawDisplayFilter();
 		CL_DrawHUD( CL_ACTIVE );
 		VGui_Paint();
 	}
@@ -577,6 +599,7 @@ void V_PostRender( void )
 		SCR_RSpeeds();
 		SCR_NetSpeeds();
 		SCR_DrawPos();
+		V4_DrawDiagnostics();
 		SCR_DrawEnts();
 		SCR_DrawNetGraph();
 		SCR_DrawUserCmd();

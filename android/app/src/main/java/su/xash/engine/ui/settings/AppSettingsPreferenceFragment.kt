@@ -46,6 +46,17 @@ class AppSettingsPreferenceFragment() : PreferenceFragmentCompat() {
 		preferenceManager.sharedPreferencesName = Prefs.APP_PREFERENCES;
 		setPreferencesFromResource(R.xml.app_preferences, rootKey);
 
+		preferenceScreen.addPreference(Preference(requireContext()).apply {
+			key = "v4_customizations"
+			title = "Customizations"
+			summary = "Camera, scenery, HUD, themes and profiles"
+			order = -10
+			setOnPreferenceClickListener {
+				su.xash.engine.GraphicsSettings.show(requireActivity())
+				true
+			}
+		})
+
 		findPreference<GamePathPreference>(Prefs.GAME_PATH)?.apply {
 			setOnPreferenceClickListener {
 				cancelPendingGameDirectorySelection()

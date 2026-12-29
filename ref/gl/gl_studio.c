@@ -2112,11 +2112,25 @@ static void R_StudioPlayerGlow( void )
 static void R_StudioDrawPoints( void )
 {
 	R_StudioCapturePlayerBones();
-	const qboolean flatBody = R_OverlayBody();
-	overlayShade = flatBody && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_chams_shade");
+	// Apply local cosmetics to world player meshes, never to view models or HUD previews.
+	const cl_entity_t *actor = RI.currententity;
+	const qboolean playerMesh = actor && actor != tr.viewent && actor->player && gp_cl &&
+		actor->index > 0 && actor->index <= gp_cl->maxclients && !actor->curstate.spectator &&
+		!FBitSet( actor->curstate.effects, EF_NODRAW ) && FBitSet( RI.rvp.flags, RF_DRAW_WORLD ) &&
+		!FBitSet( RI.rvp.flags, RF_DRAW_CUBEMAP | RF_ONLY_CLIENTDRAW ) &&
+		gEngfuncs.pfnGetCvarFloat( "v4_local_models" ) && !ENGINE_GET_PARM( PARM_PLAYING_DEMO );
+	// Both menus share one render pass. The V4 picker sets the visible
+	// body color. The existing Chams palette supplies hidden and rim colors.
+	const qboolean customTint = playerMesh && gEngfuncs.pfnGetCvarFloat( "v4_model_tint" ) &&
+		!g_nForceFaceFlags && g_studio.rendermode == kRenderNormal;
+	const qboolean flatBody = customTint || R_OverlayBody();
+	overlayShade = customTint || (flatBody && gEngfuncs.pfnGetCvarFloat( "z0h1xx3d_chams_shade" ));
 	if( flatBody )
 	{
-		R_OverlayColor( "z0h1xx3d_chams_color_body", 0xA64DFF, overlayBodyColor );
+		if( customTint )
+			R_OverlayColor( "v4_model_rgb", 0x50D6AE, overlayBodyColor );
+		else
+			R_OverlayColor( "z0h1xx3d_chams_color_body", 0xA64DFF, overlayBodyColor );
 		R_OverlayColor( "z0h1xx3d_chams_color_hidden", 0x7E26C3, overlayHiddenColor );
 		R_OverlayColor( "z0h1xx3d_chams_color_glow", 0xAE45FF, overlayGlowColor );
 	}
@@ -2171,6 +2185,26 @@ static void R_StudioDrawPoints( void )
 
 		for( int i = 0; i < numverts; i++ )
 			R_LightStrength( pvertbone[i], pstudioverts[i], g_studio.lightpos[i] );
+	}
+
+	// Rotate the final render vertices around the player pivot. Bone matrices,
+	// input, hitboxes and network angles remain untouched.
+	if( playerMesh && actor->index == gp_cl->playernum + 1 &&
+		( ENGINE_GET_PARM( PARM_THIRDPERSON ) || gEngfuncs.pfnGetCvarFloat( "z0h1xx3d_thirdperson" )) &&
+		gEngfuncs.pfnGetCvarFloat( "v4_model_spin" ))
+	{
+		float speed = gEngfuncs.pfnGetCvarFloat( "v4_spin_speed" );
+		if( !isfinite( speed )) speed = 90;
+		double angle = fmod( gp_cl->time * bound( 15.0f, speed, 360.0f ), 360.0 ) * 0.017453292519943295;
+		if( !gEngfuncs.pfnGetCvarFloat( "v4_spin_direction" )) angle = -angle;
+		const float cs = cos( angle ), sn = sin( angle );
+		for( int k = 0; k < numverts; ++k )
+		{
+			float *v = g_studio.verts[k];
+			const float x = v[0] - actor->origin[0], y = v[1] - actor->origin[1];
+			v[0] = actor->origin[0] + cs*x - sn*y;
+			v[1] = actor->origin[1] + sn*x + cs*y;
+		}
 	}
 
 	// generate shared normals for properly scaling glowing shell

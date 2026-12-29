@@ -25,6 +25,14 @@ import java.util.Arrays;
 import java.util.List;
 
 public class XashActivity extends SDLActivity {
+	private static volatile java.lang.ref.WeakReference<XashActivity> graphicsActivity = new java.lang.ref.WeakReference<>(null);
+
+	// Called by the local console command on the SDL thread.
+	private static void openGraphicsCustomizations() {
+		XashActivity a = graphicsActivity.get();
+		if (a != null) a.runOnUiThread(() -> GraphicsSettings.show(a));
+	}
+
 	private volatile MenuOverlay panel10;
 	private float[] syncOverlay(float[] values,long id,boolean active) {
 		MenuOverlay overlay=panel10;
@@ -38,6 +46,7 @@ public class XashActivity extends SDLActivity {
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
+		graphicsActivity = new java.lang.ref.WeakReference<>(this);
 
 		setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -90,6 +99,8 @@ public class XashActivity extends SDLActivity {
 
 	@Override
 	public void onDestroy() {
+		GraphicsSettings.dismiss(this);
+		if (graphicsActivity.get() == this) graphicsActivity.clear();
 		if(panel10!=null) panel10.destroy();
 		super.onDestroy();
 
@@ -256,6 +267,8 @@ public class XashActivity extends SDLActivity {
 			for (int i = 0; i < env.length; i += 2)
 				nativeSetenv(env[i], env[i + 1]);
 		}
+
+		nativeSetenv("XASH_V4_DISPLAY_CONFIG", GraphicsSettings.prepareFile(this));
 
 		String argv = getIntent().getStringExtra("argv");
 		if (argv == null) argv = "-console -log";

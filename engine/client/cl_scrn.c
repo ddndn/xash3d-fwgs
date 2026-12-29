@@ -43,6 +43,8 @@ typedef struct
 static dirty_t	scr_dirty, scr_old_dirty[2];
 static qboolean	scr_init = false;
 
+#include "graphics_v4.inc"
+
 /*
 ==============
 SCR_DrawFPS
@@ -671,6 +673,7 @@ text to the screen.
 */
 void SCR_UpdateScreen( void )
 {
+	V4_GraphicsUpdate();
 #if XASH_ANDROID && XASH_SDL
 	extern void Cheat_AndroidFrame( void );
 	Cheat_AndroidFrame();
@@ -921,6 +924,7 @@ void SCR_Init( void )
 {
 	if( scr_init ) return;
 
+	V4_GraphicsInit();
 	Cvar_RegisterVariable( &scr_centertime );
 	Cvar_RegisterVariable( &cl_levelshot_name );
 	Cvar_RegisterVariable( &cl_allow_levelshots );
@@ -969,6 +973,7 @@ void SCR_Shutdown( void )
 {
 	if( !scr_init ) return;
 
+	V4_GraphicsShutdown();
 	Cmd_RemoveCommand( "skyname" );
 	Cmd_RemoveCommand( "viewpos" );
 	UI_SetActiveMenu( false );
