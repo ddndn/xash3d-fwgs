@@ -129,6 +129,7 @@ final class MenuOverlay {
         panel.getSettings().setAllowContentAccess(false);
         panel.getSettings().setBlockNetworkLoads(true);
         panel.getSettings().setJavaScriptEnabled(true);
+        panel.getSettings().setDomStorageEnabled(true);
         panel.addJavascriptInterface(new Controls(),"PanelHost");
         panel.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,String url) {return true;}
