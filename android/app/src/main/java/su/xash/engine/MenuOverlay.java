@@ -239,7 +239,7 @@ final class MenuOverlay {
             face.setContentDescription(label+(on?" on":" off"));
         }
         void toggle(){
-            if(opened||opening||destroyed)return;
+            if(!OnlineLicense.unlocked||opened||opening||destroyed)return;
             if(index>=0){
                 synchronized(MenuOverlay.this){
                     edits[index]=(activeBits&(1L<<index))==0?1:0;
@@ -294,8 +294,15 @@ final class MenuOverlay {
         for(Shortcut s:shortcuts){s.update();s.place();}
     }
 
+    void licenseChanged(boolean valid) {
+        if(valid) { layoutLauncher(); return; }
+        if(opened || opening) hidePanel(0);
+        hideShortcuts();
+        launcher.dismiss();
+    }
+
     private void layoutLauncher() {
-        if(!ready || destroyed || opened || opening || !root.isAttachedToWindow() ||
+        if(!OnlineLicense.unlocked || !ready || destroyed || opened || opening || !root.isAttachedToWindow() ||
             root.getWidth()<diameter || root.getHeight()<diameter ||
             activity.isFinishing() || activity.isDestroyed()) return;
         int l=0, t=0, r=0, b=0;
@@ -357,7 +364,7 @@ final class MenuOverlay {
     }
 
     private synchronized void showPanel() {
-        if (destroyed || opening || opened || !ready || !root.isAttachedToWindow()) return;
+        if (!OnlineLicense.unlocked || destroyed || opening || opened || !ready || !root.isAttachedToWindow()) return;
         final int request = ++ticket;
         opening = true;
         stopCapture();

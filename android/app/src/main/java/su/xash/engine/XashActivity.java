@@ -34,6 +34,7 @@ public class XashActivity extends SDLActivity {
 	}
 
 	private volatile MenuOverlay panel10;
+	public void licenseChanged(boolean valid) { if(panel10!=null) panel10.licenseChanged(valid); }
 	private float[] syncOverlay(float[] values,long id,boolean active) {
 		MenuOverlay overlay=panel10;
 		return overlay==null ? null : overlay.exchange(values,id,active);
