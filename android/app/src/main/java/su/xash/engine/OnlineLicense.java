@@ -32,7 +32,7 @@ public final class OnlineLicense implements Application.ActivityLifecycleCallbac
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private Activity current;
     private Dialog dialog;
-    private TextView message;
+    private TextView message,activation;
     private EditText input;
     private Button activate;
     private boolean busy,connected;
@@ -59,7 +59,9 @@ public final class OnlineLicense implements Application.ActivityLifecycleCallbac
         body.setPadding(px,dp(18),px,dp(18));body.setGravity(Gravity.CENTER_VERTICAL);
         sc.addView(body,new ScrollView.LayoutParams(-1,-2));
         body.addView(text("◇  z0h1xx3D   /   V4",22,0xffff3852));
-        body.addView(text("24-hour access  ·  One device  ·  Online only",14,0xffbbbbc6));
+        body.addView(text("Channel membership  ·  Version access",14,0xffbbbbc6));
+        activation=text("",28,0xffff3852);
+        activation.setTextIsSelectable(true);activation.setVisibility(View.GONE);body.addView(activation);
         message=text("",15,Color.WHITE);body.addView(message);
         input=new EditText(a);input.setSingleLine(true);input.setHint("Paste your Telegram key");
         input.setHintTextColor(0xff9999a0);input.setTextColor(Color.WHITE);
@@ -67,7 +69,7 @@ public final class OnlineLicense implements Application.ActivityLifecycleCallbac
         input.setTextSize(16);body.addView(input);
         activate=button("Activate  /  Retry",0xffd82442,v->verify(input.getText().toString().trim().toUpperCase(Locale.ROOT)));
         body.addView(activate);
-        body.addView(button("Get key on Telegram",0xff282830,v->{
+        body.addView(button("Open Telegram Mini App",0xff282830,v->{
             try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://t.me/z0h1xx3D_bot?start=key")));}
             catch(ActivityNotFoundException ex){message.setText("Open @z0h1xx3D_bot in Telegram.");}
         }));
@@ -89,32 +91,36 @@ public final class OnlineLicense implements Application.ActivityLifecycleCallbac
     @SuppressWarnings("deprecation")
     private boolean online(){
         ConnectivityManager cm=(ConnectivityManager)current.getSystemService(Context.CONNECTIVITY_SERVICE);
-        if(cm==null)return false;
+        if(cm==null)return true;
         if(Build.VERSION.SDK_INT>=23){
             NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());
-            return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    &&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         }
         NetworkInfo info=cm.getActiveNetworkInfo();
         return info!=null&&info.isConnected();
+    }
+    private void enterOffline(){
+        generation++;busy=false;connected=false;
+        if(dialog!=null){dialog.dismiss();activation.setVisibility(View.GONE);}
+        setAccess(true);
     }
     private final Runnable monitor=new Runnable(){
         public void run(){
             if(current==null)return;
             boolean up=online();
             long time=SystemClock.elapsedRealtime();
-            if(!up&&connected){
-                generation++;busy=false;lock("Internet required. Reconnect to continue.");
-            }else if(up&&!connected)verify("");
-            else if(unlocked&&time>=deadline){generation++;busy=false;lock("Key expired. Get a new key.");}
+            if(!up){
+                if(connected||!unlocked)enterOffline();
+            }else if(!connected){
+                connected=true;lock("Checking channel access…");verify("");
+            }else if(unlocked&&time>=deadline){generation++;busy=false;lock("Key expired. Clear the key and tap Retry.");}
             else if(unlocked&&!busy&&time>=next)verify("");
-            connected=up;
             ui.postDelayed(this,1000);
         }
     };
     private void verify(String code){
         if(current==null||busy)return;
-        if(!online()){lock("Internet required. Reconnect to continue.");return;}
+        if(!online()){enterOffline();return;}
         if(!code.isEmpty()&&!code.matches("Z0-[A-F0-9]{32}")){lock("Paste the complete Z0- key.");return;}
         busy=true;
         if(!unlocked)lock("Checking access…");
@@ -127,8 +133,15 @@ public final class OnlineLicense implements Application.ActivityLifecycleCallbac
             ui.post(()->{
                 if(current==null||request!=generation||current.isFinishing()||current.isDestroyed())return;
                 busy=false;
-                if(result==null||!online()){lock("Cannot reach the license service. Check your connection and retry.");return;}
-                if(!result.optBoolean("ok")){lock(result.optString("message","Access denied."));return;}
+                if(!online()){enterOffline();return;}
+                if(result==null){lock("Cannot reach the license service. Check your connection and retry.");return;}
+                if(!result.optBoolean("ok")){
+                    lock(result.optString("message","Access denied."));
+                    String pin=result.optString("activation","");
+                    activation.setText(pin);
+                    activation.setVisibility(pin.isEmpty()?View.GONE:View.VISIBLE);
+                    return;
+                }
                 deadline=start+1000L*result.optLong("remaining",0);
                 if(deadline<=SystemClock.elapsedRealtime()){lock("Key expired. Get a new key.");return;}
                 next=start+60000L;
@@ -185,15 +198,15 @@ public final class OnlineLicense implements Application.ActivityLifecycleCallbac
     public void onActivityResumed(Activity a){
         if(!(a instanceof MainActivity || a instanceof XashActivity))return;
         if(current!=null)clear();
-        current=a;connected=online();lock(connected?"Checking access…":"Internet required.");
-        if(connected)verify("");
+        current=a;connected=online();
+        if(connected){lock("Checking channel access…");verify("");}else enterOffline();
         ui.postDelayed(monitor,1000);
     }
     private void clear(){
         ui.removeCallbacks(monitor);generation++;busy=false;
         if(current!=null)setAccess(false);
         if(dialog!=null)dialog.dismiss();
-        dialog=null;input=null;activate=null;message=null;current=null;
+        dialog=null;activation=null;input=null;activate=null;message=null;current=null;
     }
     public void onActivityPaused(Activity a){if(a==current)clear();}
     public void onActivityDestroyed(Activity a){if(a==current)clear();}
