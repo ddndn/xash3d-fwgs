@@ -24,7 +24,7 @@ static const struct { const char *name, *description; int def, min, max; } v4_se
 	{ "v4_ping", "Ping indicator", 0, 0, 1 },
 	{ "v4_speed", "Speed indicator", 0, 0, 1 },
 	{ "v4_hud_rgb", "Indicator RGB", 16777215, 0, 16777215 },
-	{ "v4_hud_scale", "Indicator size percent", 100, 75, 150 },
+	{ "v4_hud_scale", "Indicator size percent", 100, 75, 300 },
 	{ "v4_hud_pos", "Indicator position", 0, 0, 3 },
 	{ "v4_rainbow_world", "Rainbow scene tint", 0, 0, 1 },
 	{ "v4_rainbow_guide", "Rainbow framing guide", 0, 0, 1 },
@@ -38,6 +38,19 @@ static const struct { const char *name, *description; int def, min, max; } v4_se
 	{ "v4_model_tint", "Local player highlights", 0, 0, 1 },
 	{ "v4_model_rgb", "Highlight color", 5297838, 0, 16777215 },
 	{ "v4_sgs", "Ground strafe", 0, 0, 1 },
+	{ "v4_cross_rgb", "Cross Rgb", 4255380, 0, 16777215 },
+	{ "v4_cross_cycle", "Cross Cycle", 1, 0, 1 },
+	{ "v4_cross_length", "Cross Length", 8, 1, 30 },
+	{ "v4_cross_gap", "Cross Gap", 4, 0, 20 },
+	{ "v4_cross_width", "Cross Width", 2, 1, 8 },
+	{ "v4_cross_alpha", "Cross Alpha", 220, 20, 255 },
+	{ "v4_cross_dot", "Cross Dot", 0, 0, 1 },
+	{ "v4_cross_outline", "Cross Outline", 0, 0, 1 },
+	{ "v4_vm", "Vm", 0, 0, 1 },
+	{ "v4_vm_fov", "Vm Fov", 90, 50, 130 },
+	{ "v4_vm_x", "Vm X", 0, -15, 15 },
+	{ "v4_vm_y", "Vm Y", 0, -15, 15 },
+	{ "v4_vm_z", "Vm Z", 0, -15, 15 },
 };
 
 static float V4_Value( const char *name, float low, float high )
@@ -201,14 +214,46 @@ static void V4_DrawComposition( void )
 	if( V4_Value( "v4_rainbow_cross", 0, 1 ))
 	{
 		float scale = bound( 1.0f, refState.height / 540.0f, 4.0f );
-		for( int i = 0; i < 4; i++ )
+		float len=V4_Value("v4_cross_length",1,30)*scale;
+		float gap=V4_Value("v4_cross_gap",0,20)*scale;
+		float t=V4_Value("v4_cross_width",1,8)*scale;
+		int alpha=(int)V4_Value("v4_cross_alpha",20,255);
+		int pieces=V4_Value("v4_cross_dot",0,1)?5:4;
+		qboolean rainbow=V4_Value("v4_cross_cycle",0,1)!=0;
+		for(int pass=(int)V4_Value("v4_cross_outline",0,1);pass>=0;--pass)
 		{
-			V4_Rainbow( color, i * 1.57f, 220 );
-			float dx = i == 0 ? -12 : i == 1 ? 4 : -1;
-			float dy = i == 2 ? -12 : i == 3 ? 4 : -1;
-			V4_Rect( x+dx*scale, y+dy*scale, (i<2?8:2)*scale, (i<2?2:8)*scale, color );
+			float pad=pass?scale:0;
+			if(pass){ MakeRGBA(color,0,0,0,alpha); }
+			else if(rainbow) V4_Rainbow(color,0,alpha);
+			else V4_Color("v4_cross_rgb",color,alpha);
+			for(int i=0;i<pieces;++i){
+				float dx=i==0?-len-gap:i==1?gap:-t/2;
+				float dy=i==2?-len-gap:i==3?gap:-t/2;
+				V4_Rect(x+dx-pad,y+dy-pad,(i<2?len:t)+2*pad,(i==2||i==3?len:t)+2*pad,color);
+			}
 		}
 	}
+}
+
+#include "indicator_font.inc"
+static int V4_IndicatorTexture(void)
+{
+	static int texture;
+	int w=0,h=0;
+	if(texture>0){
+		R_GetTextureParms(&w,&h,texture);
+		if(w==512 && h==512)return texture;
+	}
+	byte *pixels=Mem_Calloc(cls.mempool,512*512*4);
+	if(!pixels)return 0;
+	int p=0;
+	for(int i=0;i<ARRAYSIZE(hudRuns);i+=2)
+		for(int j=0;j<hudRuns[i];j++){
+			pixels[p++]=255;pixels[p++]=255;pixels[p++]=255;pixels[p++]=hudRuns[i+1];
+		}
+	texture=ref.dllFuncs.GL_CreateTexture("*v4_indicators",512,512,pixels,TF_NOMIPMAP|TF_CLAMP|TF_HAS_ALPHA);
+	Mem_Free(pixels);
+	return texture;
 }
 
 void V4_DrawDiagnostics( void )
@@ -264,14 +309,6 @@ void V4_DrawDiagnostics( void )
 	}
 	trainingActive = training;
 	V4_DrawComposition();
-	cl_font_t *base = Con_GetCurFont();
-	if( !base || !base->valid ) return;
-	cl_font_t font = *base;
-	float scale = V4_Value( "v4_hud_scale", 75, 150 ) / 100.0f;
-	font.scale *= scale;
-	font.charHeight = Q_max( 1, (int)(font.charHeight * scale + 0.5f) );
-	for( int i = 0; i < 256; ++i )
-		font.charWidths[i] = (byte)bound( 0, (int)(font.charWidths[i] * scale + 0.5f), 255 );
 	char lines[5][96]; int n = 0;
 	if( V4_Value( "v4_fps", 0, 1 )) Q_snprintf( lines[n++], 96, fps > 0 ? "%.0f FPS" : "FPS --", fps );
 	if( V4_Value( "v4_ping", 0, 1 ))
@@ -288,13 +325,19 @@ void V4_DrawDiagnostics( void )
 		Q_snprintf( lines[n++], 96, "Air gain samples %u%%", airSamples ? (unsigned)(100.0 * gains / airSamples) : 0 );
 	}
 	if( !n ) return;
-	int w = 0, h = font.charHeight + 3;
-	for( int i = 0; i < n; i++ )
-	{
-		int len = 0;
-		CL_DrawStringLen( &font, lines[i], &len, NULL, 0 );
-		w = Q_max( w, len );
+	int tex=V4_IndicatorTexture();
+	if(tex<=0)return;
+	float scale=V4_Value("v4_hud_scale",75,300)*bound(16.0f,refState.height/32.0f,42.0f)/4200.0f;
+	int longest=1;
+	for(int i=0;i<n;i++){
+		int len=0;
+		for(const char *p=lines[i];*p;p++)len+=hudAdvance[(unsigned char)*p];
+		longest=Q_max(longest,len);
 	}
+	scale=Q_min(scale,(refState.width-48.0f)/(longest+4));
+	scale=Q_min(scale,(refState.height-40.0f-(training?42:0))/(50*n));
+	if(scale<=0)return;
+	int w=(int)(longest*scale+1),h=(int)(50*scale+0.5f);
 	if( training ) w = Q_max( w, 144 );
 	w += 16;
 	int total = n * h + 12 + (training ? 42 : 0);
@@ -305,7 +348,20 @@ void V4_DrawDiagnostics( void )
 	V4_Color( "v4_hud_rgb", fg, 255 );
 	MakeRGBA( bg, 14, 16, 22, 180 );
 	V4_Rect( x, y, w, total, bg );
-	for( int i = 0; i < n; ++i ) CL_DrawString( x + 8, y + 6 + i*h, lines[i], fg, &font, FONT_DRAW_FORCECOL );
+	ref.dllFuncs.CullFace(TRI_NONE);
+	ref.dllFuncs.GL_SetRenderMode(kRenderTransTexture);
+	ref.dllFuncs.Color4ub(fg[0],fg[1],fg[2],255);
+	for(int i=0;i<n;i++){
+		float pen=x+8;
+		for(const char *p=lines[i];*p;p++){
+			int c=(unsigned char)*p;
+			float u=c%8*64,v=(c/8-4)*48;
+			if(c!=' ')ref.dllFuncs.R_DrawStretchPic(pen-3*scale,y+6+i*h,64*scale,48*scale,
+				u/512,v/512,(u+64)/512,(v+48)/512,tex);
+			pen+=hudAdvance[c]*scale;
+		}
+	}
+	ref.dllFuncs.GL_SetRenderMode(kRenderNormal);
 	if( training && count )
 	{
 		float high = 1;

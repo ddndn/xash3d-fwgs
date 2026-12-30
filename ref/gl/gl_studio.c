@@ -3568,6 +3568,23 @@ void R_DrawViewModel( void )
 	if( !RI.currententity->model )
 		return;
 
+	// Apply only to the weapon pass. Offsets are in camera space.
+	qboolean customVM=gEngfuncs.pfnGetCvarFloat("v4_vm")!=0;
+	if(customVM){
+		matrix4x4 projection;
+		Matrix4x4_Copy(projection, RI.projectionMatrix);
+		float fov=bound(50.0f,gEngfuncs.pfnGetCvarFloat("v4_vm_fov"),130.0f);
+		float zoom=tanf(RI.rvp.fov_x*M_PI_F/360.0f)/tanf(fov*M_PI_F/360.0f);
+		projection[0][0]*=zoom;
+		projection[1][1]*=zoom;
+		pglMatrixMode(GL_PROJECTION);
+		GL_LoadMatrix(projection);
+		pglTranslatef(bound(-15,gEngfuncs.pfnGetCvarFloat("v4_vm_x"),15),
+			bound(-15,gEngfuncs.pfnGetCvarFloat("v4_vm_y"),15),
+			-bound(-15,gEngfuncs.pfnGetCvarFloat("v4_vm_z"),15));
+		pglMatrixMode(GL_MODELVIEW);
+	}
+
 	// adjust the depth range to prevent view model from poking into walls
 	pglDepthRange( gldepthmin, gldepthmin + VIEWMODEL_DEPTH_RANGE * ( gldepthmax - gldepthmin ));
 	RI.currentmodel = RI.currententity->model;
@@ -3583,6 +3600,11 @@ void R_DrawViewModel( void )
 		break;
 	}
 
+	if(customVM){
+		pglMatrixMode(GL_PROJECTION);
+		GL_LoadMatrix(RI.projectionMatrix);
+		pglMatrixMode(GL_MODELVIEW);
+	}
 	// restore depth range
 	pglDepthRange( gldepthmin, gldepthmax );
 }

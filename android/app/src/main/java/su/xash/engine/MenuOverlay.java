@@ -120,7 +120,7 @@ final class MenuOverlay {
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> layoutLauncher());
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) { v.post(MenuOverlay.this::layoutLauncher); }
-            @Override public void onViewDetachedFromWindow(View v) { menuWindow.dismiss(); launcher.dismiss(); }
+            @Override public void onViewDetachedFromWindow(View v) { menuWindow.dismiss(); launcher.dismiss(); hideShortcuts(); }
         });
         panel = new WebView(owner);
         panel.setVisibility(View.INVISIBLE);
@@ -193,6 +193,107 @@ final class MenuOverlay {
 
     private static float clamp(float f) { return Math.min(1f,Math.max(0f,f)); }
 
+    // Separate touch regions leave the rest of the game surface available to SDL.
+    private final java.util.ArrayList<Shortcut> shortcuts = new java.util.ArrayList<>();
+    private volatile long activeBits;
+    private volatile long watchBits;
+    private final class Shortcut {
+        final String key, label, icon;
+        final int index;
+        final android.widget.TextView face;
+        final PopupWindow popup;
+        final int size=dp(43);
+        float x,y,startX,startY,downX,downY;
+        boolean moved,on;
+        Shortcut(org.json.JSONObject item,int slot) throws org.json.JSONException {
+            key=item.getString("k");
+            index=item.getInt("i");
+            label=item.getString("l");
+            icon=item.getString("icon");
+            face=new android.widget.TextView(activity);
+            face.setGravity(Gravity.CENTER);
+            face.setText(icon);
+            face.setTextSize(icon.length()>2?11:16);
+            face.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            face.setOnClickListener(v->toggle());
+            face.setOnTouchListener((v,e)->dragShortcut(e));
+            popup=new PopupWindow(face,size,size,false);
+            popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            popup.setAnimationStyle(0);
+            popup.setSplitTouchEnabled(true);
+            int rows=Math.max(1,(spanY+diameter)/(size+dp(4)));
+            x=prefs.getFloat("quick.x."+key,clamp(.8f-(slot/rows)*(size+dp(4))/(float)Math.max(1,spanX)));
+            y=prefs.getFloat("quick.y."+key,clamp((slot%rows)*(size+dp(4))/(float)Math.max(1,spanY)));
+            update();
+        }
+        void update(){
+            if(index>=0)on=(activeBits&(1L<<index))!=0;
+            else try{on=new org.json.JSONObject(GraphicsSettings.panelState(activity)).optInt(key)!=0;}
+                 catch(org.json.JSONException ignored){on=false;}
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            bg.setColor(on?0xeeff304d:0xe015171e);
+            bg.setStroke(dp(2),on?0xffffa0ac:0x996f7584);
+            face.setBackground(bg);
+            face.setTextColor(Color.WHITE);
+            face.setContentDescription(label+(on?" on":" off"));
+        }
+        void toggle(){
+            if(opened||opening||destroyed)return;
+            if(index>=0){
+                synchronized(MenuOverlay.this){
+                    edits[index]=(activeBits&(1L<<index))==0?1:0;
+                    activeBits^=1L<<index;
+                }
+            }else{
+                if(!GraphicsSettings.applyPanel(activity,"{\""+key+"\":"+(on?0:1)+"}"))return;
+            }
+            update();
+        }
+        void place(){
+            int px=left+Math.round(x*spanX),py=top+Math.round(y*spanY);
+            if(popup.isShowing())popup.update(px,py,-1,-1);
+            else popup.showAtLocation(root,Gravity.LEFT|Gravity.TOP,px,py);
+        }
+        boolean dragShortcut(MotionEvent e){
+            float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
+            switch(e.getActionMasked()){
+            case MotionEvent.ACTION_DOWN:
+                startX=x;startY=y;downX=e.getRawX();downY=e.getRawY();moved=false;break;
+            case MotionEvent.ACTION_MOVE:
+                if(Math.hypot(dx,dy)>slop)moved=true;
+                if(moved){x=clamp(startX+dx/Math.max(1,spanX));y=clamp(startY+dy/Math.max(1,spanY));place();}
+                break;
+            case MotionEvent.ACTION_UP:
+                if(moved)prefs.edit().putFloat("quick.x."+key,x).putFloat("quick.y."+key,y).apply();
+                else face.performClick();
+                break;
+            case MotionEvent.ACTION_CANCEL:x=startX;y=startY;place();break;
+            }
+            return true;
+        }
+    }
+    private String pins="[]";
+    private boolean rebuildPins;
+    private void hideShortcuts(){for(Shortcut s:shortcuts)s.popup.dismiss();}
+    private void layoutShortcuts(){
+        if(rebuildPins){
+            hideShortcuts();shortcuts.clear();long bits=0;
+            try{
+                org.json.JSONArray data=new org.json.JSONArray(pins);
+                for(int i=0;i<data.length();i++){
+                    org.json.JSONObject item=data.getJSONObject(i);
+                    int index=item.getInt("i");
+                    if(index < -1 || index>=edits.length || !item.getString("k").matches("[a-z_]{1,32}"))continue;
+                    shortcuts.add(new Shortcut(item,i));
+                    if(index>=0)bits|=1L<<index;
+                }
+            }catch(org.json.JSONException ignored){}
+            watchBits=bits;rebuildPins=false;
+        }
+        for(Shortcut s:shortcuts){s.update();s.place();}
+    }
+
     private void layoutLauncher() {
         if(!ready || destroyed || opened || opening || !root.isAttachedToWindow() ||
             root.getWidth()<diameter || root.getHeight()<diameter ||
@@ -210,6 +311,7 @@ final class MenuOverlay {
         spanX=Math.max(0,root.getWidth()-diameter-l-r);
         spanY=Math.max(0,root.getHeight()-diameter-t-b);
         moveLauncher();
+        layoutShortcuts();
     }
 
     @SuppressLint("RtlHardcoded")
@@ -259,7 +361,7 @@ final class MenuOverlay {
         final int request = ++ticket;
         opening = true;
         stopCapture();
-        launcher.dismiss();
+        launcher.dismiss(); hideShortcuts();
         // Keep the initial WebView load attached to the activity. Move it just once.
         if (panel.getParent() == root) {
             root.removeView(panel);
@@ -382,6 +484,13 @@ final class MenuOverlay {
     }
 
     final class Controls {
+        @JavascriptInterface public void shortcuts(String json){
+            if(json==null||json.length()>32768)return;
+            ui.post(()->{
+                if(destroyed||pins.equals(json))return;
+                pins=json;rebuildPins=true;layoutLauncher();
+            });
+        }
         @JavascriptInterface public void searchKeyboard(boolean show) {
             ui.post(() -> {
                 if (destroyed || !opened || !menuWindow.isShowing()) return;
@@ -541,6 +650,13 @@ final class MenuOverlay {
             if(edits[k]>=0) values[k]=edits[k];
             edits[k]=-1;
         }
+        long bits=0;
+        for(int i=0;i<n;i++)if(values[i]!=0)bits|=1L<<i;
+        boolean changedPins=((activeBits^bits)&watchBits)!=0;
+        activeBits=bits;
+        if(changedPins&&!opened)ui.post(()->{
+            if(!destroyed)for(Shortcut s:shortcuts)if(s.index>=0)s.update();
+        });
         int tint=(int)values[37];
         int color=tint==1 ? 0xff00a8ff : tint==2 ? 0xffa06bff : tint==3 ? 0xff2fe08a : 0xffff2e43;
         if(color!=lastAccent) {
@@ -600,7 +716,7 @@ final class MenuOverlay {
         destroyed=true;
         stopCapture();
         menuWindow.dismiss();
-        launcher.dismiss();
+        launcher.dismiss(); hideShortcuts();
         ui.removeCallbacksAndMessages(null);
         root.removeView(panel);
         sheet.removeView(panel);
