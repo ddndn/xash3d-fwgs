@@ -78,6 +78,7 @@ public final class GraphicsSettings {
         new Field("auto_reaction", "auto reaction", 0, 0, 1000),
         new Field("auto_interval", "auto interval", 0, 0, 1000),
         new Field("trigger_reaction", "trigger reaction", 0, 0, 1000),
+        new Field("online_rate", "Online speed request", 10, 10, 100),
     };
     private static final Field[] UI = {
         new Field("accent", "Accent", 0xF34C64, 0, 0xFFFFFF),

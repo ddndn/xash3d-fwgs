@@ -1,6 +1,7 @@
-/* V4 client display and diagnostics. No gameplay commands or touch changes. */
+/* V4 display, touch and server plugin state. */
 #ifndef GRAPHICS_V4_H
 #define GRAPHICS_V4_H
+int V4_PluginLinked(void);
 void V4_GraphicsInit( void );
 void V4_GraphicsShutdown( void );
 void V4_GraphicsUpdate( void );

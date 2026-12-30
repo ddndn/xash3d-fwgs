@@ -3370,10 +3370,37 @@ static void Cheat_ApplyAim( usercmd_t *cmd, int target, float dp, float dy )
 }
 
 
+// Only use available movement range. Leave command timing and vertical input intact.
+static float V4_MoveScale(float forward,float side,float up,float global,float player,float rate)
+{
+	if (!(rate>10 && rate<=100 && global>0 && player>=0) ||
+		!isfinite(global) || !isfinite(player)) return 1;
+	float limit = player>0 && player<global ? player : global;
+	float horizontal = forward*forward + side*side;
+	float room = limit*limit - up*up;
+	if (!(horizontal>0 && room>horizontal) || !isfinite(room)) return 1;
+	float maximum = sqrtf(room/horizontal);
+	float requested = (int)(rate+0.5f)*0.1f;
+	return requested < maximum ? requested : maximum;
+}
+
+static void V4_OnlineMovement(usercmd_t *cmd)
+{
+	if (cls.signon!=SIGNONS || cl.paused || cl.intermission || cl.background ||
+		cls.demoplayback || cls.spectator || cl.local.health<=0 || !cl.validsequence ||
+		cl.viewentity!=cl.playernum+1 || cls.key_dest!=key_game || menu.open ||
+		overlayOpen || z0h1xx3d_preview.value || SV_Active() || V4_PluginLinked()) return;
+	float factor=V4_MoveScale(cmd->forwardmove,cmd->sidemove,cmd->upmove,
+		clgame.movevars.maxspeed,cl.local.maxspeed,Cvar_VariableValue("v4_online_rate"));
+	cmd->forwardmove*=factor;
+	cmd->sidemove*=factor;
+}
+
 void Cheat_Aim( usercmd_t *cmd )
 {
 	if( !cmd || cls.state != ca_active ) return;
 	Cheat_Register();
+	V4_OnlineMovement(cmd);
 	const int weapon = cl.frames[cl.parsecountmod].clientdata.m_iId;
 	// CS firearm IDs exclude shield, grenades, bomb and knife.
 	const qboolean gun = weapon > 0 && weapon <= 30 && weapon != 2 && weapon != 4 &&

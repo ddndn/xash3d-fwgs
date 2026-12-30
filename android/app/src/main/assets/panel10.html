@@ -494,7 +494,7 @@ V.Effects=M.Effects;delete M.Effects;
 M['Antiaim (local)']=M['Player appearance'];delete M['Player appearance'];
 }
 for(const name of Object.keys(tabs.Style[1])) O[name]=name==='Camera';
-tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS (beta)'),r('host_rate','Local match speed',10,10,100,''),{t:'v4note',l:'Only affects matches hosted on this phone. 1.0× is normal speed. Remote matches keep the server speed.'}]));
+tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS (beta)'),r('host_rate','Local match speed',10,10,100,''),{t:'v4note',l:'Only affects matches hosted on this phone.'},r('online_rate','Online movement',10,10,100,''),{t:'v4note',l:'Scales movement within server and player limits. 1.0× is off. Linking a plugin switches this slider to request mode.'}]));
 {
 const m=tabs.Movement[1].Movement,i=m.findIndex(o=>o.k==='third');
 if(i>-1)tabs.Style[1].Camera.unshift(...m.splice(i,1));
@@ -715,7 +715,7 @@ function row(o){
  if(o.need&&!S[o.need])return '';
  if(o.t=='t')return `<label class="chk"><input type="checkbox" class="sw" data-k="${o.k}" ${S[o.k]?'checked':''}>${o.l}</label>`;
  if(o.t=='s')return `<div class="field">${o.l}<div class="dd" data-k="${o.k}"><button class="dd-btn" data-dd="1" aria-expanded="false"><span>${S[o.k]}</span><i class="arr"></i></button><div class="dd-list"><div>${o.o.map(v=>`<button class="opt ${S[o.k]==v?'on':''}" data-val="${v}">${v}</button>`).join('')}</div></div></div></div>`;
- return `<div class="field"><div><span>${o.l}</span><output>(${o.k==='host_rate'?(S[o.k]/10).toFixed(1)+'×':o.k==='spin_speed'?S[o.k]*10+o.u:S[o.k]+o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
+ return `<div class="field"><div><span>${o.l}</span><output>(${['host_rate','online_rate'].includes(o.k)?(S[o.k]/10).toFixed(1)+'×':o.k==='spin_speed'?S[o.k]*10+o.u:S[o.k]+o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
 }
 let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
 const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing", "tt"];
@@ -931,7 +931,7 @@ $('page').oninput=e=>{
   group.querySelectorAll('input').forEach(i=>i.style.cssText=gradient(v,+i.dataset.channel));
   return;
  }
- S[el.dataset.k]=+el.value;reticle();el.style.setProperty('--p',(el.value-el.min)/(el.max-el.min)*100+'%');el.closest('.field').querySelector('output').value='('+(el.dataset.k==='host_rate'?(+el.value/10).toFixed(1)+'×':el.dataset.k==='spin_speed'?el.value*10+el.dataset.u:el.value+el.dataset.u)+')';
+ S[el.dataset.k]=+el.value;reticle();el.style.setProperty('--p',(el.value-el.min)/(el.max-el.min)*100+'%');el.closest('.field').querySelector('output').value='('+(['host_rate','online_rate'].includes(el.dataset.k)?(+el.value/10).toFixed(1)+'×':el.dataset.k==='spin_speed'?el.value*10+el.dataset.u:el.value+el.dataset.u)+')';
 };
 $('page').onchange=e=>{
  const el=e.target,k=el.dataset.k;
