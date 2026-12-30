@@ -449,7 +449,7 @@ Movement:['<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>',{'Movement':[t('bhop','Bunny 
 Misc:['<path d="M5 12h.01M12 12h.01M19 12h.01"/>',{
  'Steam ID':[{t:'b'}],
  'Weapon':[t('recoil','No recoil'),r('scale','Recoil scale',100,0,200,'%','recoil'),t('spread','No spread (predicted)')],
- 'Triggerbot':[t('trig','Enable triggerbot'),s('tt','Target',who),points('tb',4),r('rep','Interval',120,40,500,'ms','trig')],
+ 'Triggerbot':[t('trig','Enable triggerbot'),s('tt','Target',who),points('tb',4),r('rep','Interval',120,0,500,'ms','trig')],
  'Effects':[t('flash','No flash'),t('smoke','No smoke')]}],
 Settings:['<path d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M8 16v4"/>',{
  'Menu':[r('size','Menu size',100,60,140,'%'),s('color','Accent',['Red','Blue','Purple','Green'])]}]
@@ -464,7 +464,7 @@ tabs.Style=['<path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circle cx="12"
  'Scene':displayGroup([t('tint','Scene tint'),rgb('tint_rgb','Tint color',0xb8c9ff),r('tint_alpha','Opacity',20,0,45,'%'),r('exposure','Brightness',0,-30,30,'%'),t('fog','Scenery fog'),rgb('fog_rgb','Fog color',0x8d97ad),r('fog_start','Start',512,128,2048,' u'),r('fog_distance','Depth',2048,256,8192,' u')]),
  'Crosshair':displayGroup([t('rainbow_cross','Custom crosshair'),{t:'reticle'},t('cross_cycle','Rainbow color',true),rgb('cross_rgb','Color',0x40ee94),t('cross_dot','Center dot'),t('cross_outline','Black outline'),r('cross_length','Length',8,1,30,' px'),r('cross_gap','Gap',4,0,20,' px'),r('cross_width','Thickness',2,1,8,' px'),r('cross_alpha','Opacity',220,20,255,'')]),
  'Viewmodel':displayGroup([t('vm','Custom viewmodel'),r('vm_fov','Weapon FOV',90,50,130,'°'),r('vm_x','Left / right',0,-15,15,''),r('vm_y','Down / up',0,-15,15,''),r('vm_z','Near / far',0,-15,15,'')]),
- 'Indicators':displayGroup([t('fps','FPS'),t('ping','Ping'),t('speed','Speed'),rgb('hud_rgb','Text color',0xffffff),s('hud_pos','Position',['Top left','Top right','Bottom left','Bottom right']),r('hud_scale','Text scale',100,75,300,'%'),t('training','Local movement graph')]),
+ 'Watermark':displayGroup([{t:'v4note',l:'Hold the watermark for a moment and drag. Choose a different corner to reposition it.'},t('fps','FPS'),t('ping','Ping'),t('speed','Speed'),rgb('hud_rgb','Text color',0xffffff),s('hud_pos','Position',['Top left','Top right','Bottom left','Bottom right']),r('hud_scale','Text scale',100,75,300,'%'),t('training','Local movement graph')]),
  'Rainbow':displayGroup([t('rainbow_menu','Menu'),t('rainbow_world','Scene tint'),t('rainbow_guide','FOV circle'),r('guide_size','Fallback circle',30,10,40,'%'),r('rainbow_speed','Cycle speed',100,20,300,'%')]),
  'Theme':displayGroup([rgb('accent','Accent',0xff2e43),rgb('background','Background',0x151821),rgb('surface','Cards',0x242936),rgb('text','Text',0xf0f2f8),r('menu_opacity','Opacity',100,80,100,'%'),{t:'manager',book:1}]),
 
@@ -487,12 +487,14 @@ function foldCustom(name){
 {
 const A=tabs.Aim[1],V=tabs.Visuals[1],M=tabs.Misc[1];
 for(const n of ['Triggerbot','Weapon']){A[n]=M[n];delete M[n]}
+A['Auto shot']=displayGroup([t('auto_shot','Auto shot'),r('auto_reaction','Reaction time',0,0,1000,'ms'),r('auto_interval','Interval',0,0,1000,'ms'),{t:'v4note',l:'Enable Aimbot. Fires on an enemy inside the FOV. Zero interval holds fire. Auto shot takes priority over Triggerbot.'}]);
+A.Triggerbot.splice(3,0,...displayGroup([r('trigger_reaction','Reaction time',0,0,1000,'ms')]));
 A.Backtrack=V.Backtrack;delete V.Backtrack;
 V.Effects=M.Effects;delete M.Effects;
 M['Antiaim (local)']=M['Player appearance'];delete M['Player appearance'];
 }
 for(const name of Object.keys(tabs.Style[1])) O[name]=name==='Camera';
-tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS (beta)')]));
+tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS (beta)'),r('host_rate','Local match speed',10,10,100,''),{t:'v4note',l:'Only affects matches hosted on this phone. 1.0× is normal speed. Remote matches keep the server speed.'}]));
 {
 const m=tabs.Movement[1].Movement,i=m.findIndex(o=>o.k==='third');
 if(i>-1)tabs.Style[1].Camera.unshift(...m.splice(i,1));
@@ -713,7 +715,7 @@ function row(o){
  if(o.need&&!S[o.need])return '';
  if(o.t=='t')return `<label class="chk"><input type="checkbox" class="sw" data-k="${o.k}" ${S[o.k]?'checked':''}>${o.l}</label>`;
  if(o.t=='s')return `<div class="field">${o.l}<div class="dd" data-k="${o.k}"><button class="dd-btn" data-dd="1" aria-expanded="false"><span>${S[o.k]}</span><i class="arr"></i></button><div class="dd-list"><div>${o.o.map(v=>`<button class="opt ${S[o.k]==v?'on':''}" data-val="${v}">${v}</button>`).join('')}</div></div></div></div>`;
- return `<div class="field"><div><span>${o.l}</span><output>(${S[o.k]}${o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
+ return `<div class="field"><div><span>${o.l}</span><output>(${o.k==='host_rate'?(S[o.k]/10).toFixed(1)+'×':o.k==='spin_speed'?S[o.k]*10+o.u:S[o.k]+o.u})</output></div><div class="rg"><button data-step="-1" aria-label="Less">-</button><input type="range" data-k="${o.k}" data-u="${o.u}" aria-label="${o.l}" min="${o.min}" max="${o.max}" value="${S[o.k]}" style="--p:${(S[o.k]-o.min)/(o.max-o.min)*100}%"><button data-step="1" aria-label="More">+</button></div></div>`;
 }
 let cur='Aim',part='Aimbot',playing=false,canCopy=false,inline=false,failed=false,lastFrame="";
 const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "rage", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing", "tt"];
@@ -929,7 +931,7 @@ $('page').oninput=e=>{
   group.querySelectorAll('input').forEach(i=>i.style.cssText=gradient(v,+i.dataset.channel));
   return;
  }
- S[el.dataset.k]=+el.value;reticle();el.style.setProperty('--p',(el.value-el.min)/(el.max-el.min)*100+'%');el.closest('.field').querySelector('output').value='('+el.value+el.dataset.u+')';
+ S[el.dataset.k]=+el.value;reticle();el.style.setProperty('--p',(el.value-el.min)/(el.max-el.min)*100+'%');el.closest('.field').querySelector('output').value='('+(el.dataset.k==='host_rate'?(+el.value/10).toFixed(1)+'×':el.dataset.k==='spin_speed'?el.value*10+el.dataset.u:el.value+el.dataset.u)+')';
 };
 $('page').onchange=e=>{
  const el=e.target,k=el.dataset.k;

@@ -1,5 +1,6 @@
 /* V4 display settings. Included by cl_scrn.c. */
 #include "graphics_v4.h"
+#include "input.h"
 #include "platform/platform.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +52,11 @@ static const struct { const char *name, *description; int def, min, max; } v4_se
 	{ "v4_vm_x", "Vm X", 0, -15, 15 },
 	{ "v4_vm_y", "Vm Y", 0, -15, 15 },
 	{ "v4_vm_z", "Vm Z", 0, -15, 15 },
+	{ "v4_host_rate", "Hosted match speed in tenths", 10, 10, 100 },
+	{ "v4_auto_shot", "auto shot", 0, 0, 1 },
+	{ "v4_auto_reaction", "auto reaction", 0, 0, 1000 },
+	{ "v4_auto_interval", "auto interval", 0, 0, 1000 },
+	{ "v4_trigger_reaction", "trigger reaction", 0, 0, 1000 },
 };
 
 static float V4_Value( const char *name, float low, float high )
@@ -79,7 +85,9 @@ void V4_GraphicsInit( void )
 		Q_snprintf( value, sizeof( value ), "%d", v4_settings[i].def );
 		Cvar_Get( v4_settings[i].name, value, FCVAR_ARCHIVE, v4_settings[i].description );
 	}
-	Cvar_Get( "v4_local_models", "0", FCVAR_READ_ONLY, "client-side model cosmetics available" );
+	Cvar_Get("wm_left","-1",FCVAR_ARCHIVE,"Watermark horizontal anchor");
+ Cvar_Get("wm_top","-1",FCVAR_ARCHIVE,"Watermark vertical anchor");
+ Cvar_Get( "v4_local_models", "0", FCVAR_READ_ONLY, "client-side model cosmetics available" );
 	Cvar_Get( "v4_local_preview", "0", FCVAR_READ_ONLY, "internal local display preview state" );
 #if XASH_ANDROID && XASH_SDL
 	Cmd_AddRestrictedCommand( "customizations", V4_OpenCustomizations_f, "open display settings" );
@@ -256,6 +264,41 @@ static int V4_IndicatorTexture(void)
 	return texture;
 }
 
+static struct {
+ float x,y,w,h,dx,dy;
+ double start,drawn;
+ int finger;
+ qboolean held,drag;
+} wm;
+
+int V4_WatermarkTouch(int type,int finger,float nx,float ny)
+{
+ double now=Platform_DoubleTime();
+ float px=nx*refState.width,py=ny*refState.height;
+ if(type==event_down){
+  if(wm.held && wm.finger!=finger)return false;
+  wm.held=false;
+  if(cls.key_dest!=key_game||cls.state!=ca_active||wm.w<=0||now-wm.drawn>0.25||
+   px<wm.x||py<wm.y||px>wm.x+wm.w||py>wm.y+wm.h)return false;
+  wm.held=true;wm.drag=false;wm.finger=finger;wm.start=now;
+  wm.dx=px-wm.x;wm.dy=py-wm.y;
+  return true;
+ }
+ if(!wm.held||wm.finger!=finger)return false;
+ if(type==event_up){
+  if(wm.drag){
+   Cvar_SetValue("wm_left",wm.x/Q_max(1.0f,refState.width-wm.w));
+   Cvar_SetValue("wm_top",wm.y/Q_max(1.0f,refState.height-wm.h));
+  }
+  wm.held=wm.drag=false;
+ }else if(now-wm.start>=0.32){
+  wm.drag=true;
+  wm.x=bound(0.0f,px-wm.dx,Q_max(0.0f,refState.width-wm.w));
+  wm.y=bound(0.0f,py-wm.dy,Q_max(0.0f,refState.height-wm.h));
+ }
+ return true;
+}
+
 void V4_DrawDiagnostics( void )
 {
 	static double stamp, sample, groundSince;
@@ -265,6 +308,7 @@ void V4_DrawDiagnostics( void )
 	double now = Platform_DoubleTime();
 	if( cls.state != ca_active || cl.background || cls.signon != SIGNONS )
 	{
+		wm.w=0; wm.held=wm.drag=false;
 		stamp = sample = 0;
 		frames = count = head = airSamples = gains = 0;
 		fps = 0;
@@ -319,12 +363,19 @@ void V4_DrawDiagnostics( void )
 	}
 	if( V4_Value( "v4_speed", 0, 1 ) && !cls.spectator )
 		Q_snprintf( lines[n++], 96, "%.0f u/s", speed );
-	if( training )
-	{
-		Q_snprintf( lines[n++], 96, "Ground contact %.0f ms", contactMs );
+	if(n>1){
+  for(int i=1;i<n;i++){
+   Q_strncat(lines[0],"   ",96);
+   Q_strncat(lines[0],lines[i],96);
+  }
+  n=1;
+ }
+ if( training )
+ {
+  Q_snprintf( lines[n++], 96, "Ground contact %.0f ms", contactMs );
 		Q_snprintf( lines[n++], 96, "Air gain samples %u%%", airSamples ? (unsigned)(100.0 * gains / airSamples) : 0 );
 	}
-	if( !n ) return;
+	if(!n){wm.w=0;wm.held=wm.drag=false;return;}
 	int tex=V4_IndicatorTexture();
 	if(tex<=0)return;
 	float scale=V4_Value("v4_hud_scale",75,300)*bound(16.0f,refState.height/32.0f,42.0f)/4200.0f;
@@ -344,10 +395,24 @@ void V4_DrawDiagnostics( void )
 	int pos = (int)V4_Value( "v4_hud_pos", 0, 3 );
 	float x = Q_max( 4, pos & 1 ? refState.width - w - 12 : 12 );
 	float y = Q_max( 4, pos & 2 ? refState.height - total - 12 : 12 );
-	rgba_t fg, bg;
+	static int prevCorner=-1;
+ if(prevCorner!=-1&&pos!=prevCorner){
+  Cvar_SetValue("wm_left",-1);Cvar_SetValue("wm_top",-1);
+  wm.held=wm.drag=false;
+ }
+ prevCorner=pos;
+ float left=V4_Value("wm_left",-1,1),top=V4_Value("wm_top",-1,1);
+ if(left>=0&&top>=0){x=left*(refState.width-w);y=top*(refState.height-total);}
+ if(wm.drag){x=wm.x;y=wm.y;}
+ wm.x=x=bound(0.0f,x,Q_max(0.0f,refState.width-w));
+ wm.y=y=bound(0.0f,y,Q_max(0.0f,refState.height-total));
+ wm.w=w;wm.h=total;wm.drawn=now;
+ rgba_t fg, bg;
 	V4_Color( "v4_hud_rgb", fg, 255 );
-	MakeRGBA( bg, 14, 16, 22, 180 );
+	MakeRGBA( bg, 14, 16, 22, 215 );
 	V4_Rect( x, y, w, total, bg );
+ rgba_t stripe; MakeRGBA(stripe,255,49,76,255);
+ V4_Rect(x,y,wm.held?5:3,total,stripe);
 	ref.dllFuncs.CullFace(TRI_NONE);
 	ref.dllFuncs.GL_SetRenderMode(kRenderTransTexture);
 	ref.dllFuncs.Color4ub(fg[0],fg[1],fg[2],255);

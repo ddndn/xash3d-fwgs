@@ -73,6 +73,11 @@ public final class GraphicsSettings {
         new Field("vm_x", "Vm X", 0, -15, 15),
         new Field("vm_y", "Vm Y", 0, -15, 15),
         new Field("vm_z", "Vm Z", 0, -15, 15),
+        new Field("host_rate", "Hosted match speed in tenths", 10, 10, 100),
+        new Field("auto_shot", "auto shot", 0, 0, 1),
+        new Field("auto_reaction", "auto reaction", 0, 0, 1000),
+        new Field("auto_interval", "auto interval", 0, 0, 1000),
+        new Field("trigger_reaction", "trigger reaction", 0, 0, 1000),
     };
     private static final Field[] UI = {
         new Field("accent", "Accent", 0xF34C64, 0, 0xFFFFFF),

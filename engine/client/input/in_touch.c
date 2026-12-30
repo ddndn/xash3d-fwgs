@@ -18,6 +18,7 @@ GNU General Public License for more details.
 #include "math.h"
 #include "vgui_draw.h"
 #include "mobility_int.h"
+#include "graphics_v4.h"
 
 #if !XASH_NO_TOUCH
 
@@ -2287,6 +2288,7 @@ int IN_TouchEvent( touchEventType type, int fingerID, float x, float y, float dx
 	}
 
 
+	if( V4_WatermarkTouch(type,fingerID,x,y) )return true;
 	if( Cheat_Touch( type, fingerID, x, y ))
 		return true;
 

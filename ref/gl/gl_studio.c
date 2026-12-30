@@ -2202,7 +2202,7 @@ static void R_StudioDrawPoints( void )
 	{
 		float speed = gEngfuncs.pfnGetCvarFloat( "v4_spin_speed" );
 		if( !isfinite( speed )) speed = 90;
-		double angle = fmod( gp_cl->time * bound( 15.0f, speed, 360.0f ), 360.0 ) * 0.017453292519943295;
+		double angle = fmod( gp_cl->time * 10.0 * bound( 15.0f, speed, 360.0f ), 360.0 ) * 0.017453292519943295;
 		if( !gEngfuncs.pfnGetCvarFloat( "v4_spin_direction" )) angle = -angle;
 		const float cs = cos( angle ), sn = sin( angle );
 		for( int k = 0; k < numverts; ++k )

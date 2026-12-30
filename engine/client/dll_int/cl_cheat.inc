@@ -368,7 +368,7 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_nospread, 0, 1 },
 		{ &z0h1xx3d_triggerbot, 0, 1 },
 		{ &z0h1xx3d_trigger_bone, 1, 31 },
-		{ &z0h1xx3d_trigger_ms, 40, 500 },
+		{ &z0h1xx3d_trigger_ms, 0, 500 },
 		{ &z0h1xx3d_noflash, 0, 1 },
 		{ &z0h1xx3d_nosmoke, 0, 1 },
 		{ &z0h1xx3d_menu_size, 60, 140 },
@@ -604,7 +604,7 @@ static float Menu_FovRadius(float percent)
 	return refState.height * bound(0.0f,percent,40.0f) * 0.005f;
 }
 
-static qboolean Cheat_Target( float fov, int selection, int targetMode, qboolean requireVisible, float *dp, float *dy )
+static int Cheat_Target( float fov, int selection, int targetMode, qboolean requireVisible, float *dp, float *dy )
 {
 	vec3_t eye, winner;
 	if( !dp || !dy || fov <= 0.0f || !Cheat_Eye(eye) ) return false;
@@ -614,7 +614,7 @@ static qboolean Cheat_Target( float fov, int selection, int targetMode, qboolean
 	const float lead = z0h1xx3d_aim_prediction.value ?
 		bound(0.0f,z0h1xx3d_aim_lead_ms.value,250.0f)*0.001f : 0;
 	float best = radius*radius;
-	qboolean found = false;
+	int found = 0;
 	for( int i=1; i<=cl.maxclients; ++i ) {
 		cl_entity_t *e = Cheat_Player(i,true);
 		if( !e || !Cheat_MatchesTeam(local,Cheat_DisplayTeam(i),targetMode) ) continue;
@@ -628,16 +628,21 @@ static qboolean Cheat_Target( float fov, int selection, int targetMode, qboolean
 			if( lead>0 ) {
 				vec3_t predicted;
 				float projected;
-				for( int k=0;k<3;++k ) predicted[k]=point[k]+e->curstate.velocity[k]*lead;
-				if( Cheat_PointScore(predicted,&projected) && projected<=radius*radius &&
-					(!requireVisible || Cheat_Visible(eye,predicted)) ) {
-					VectorCopy(predicted,point);
+				// Reduce lead progressively when full prediction leaves a small circle.
+				for( int step=0; step<(z0h1xx3d_silent_aim.value ? 6 : 1); ++step ) {
+					float t=lead/(1<<step);
+					VectorMA(point,t,e->curstate.velocity,predicted);
+					if( Cheat_PointScore(predicted,&projected) && projected<=radius*radius &&
+						(!requireVisible || Cheat_Visible(eye,predicted)) ) {
+						VectorCopy(predicted,point);
+						break;
+					}
 				}
 			}
 			VectorSubtract(point,eye,direction);
 			if( VectorLength(direction)<1.0f ) continue;
 			VectorCopy(direction,winner);
-			found=true;
+			found=i;
 			best=score;
 		}
 	}
@@ -645,7 +650,13 @@ static qboolean Cheat_Target( float fov, int selection, int targetMode, qboolean
 	float horizontal = sqrtf(winner[0]*winner[0]+winner[1]*winner[1]);
 	*dp=Cheat_Wrap(-atan2f(winner[2],horizontal)*180.0f/(float)M_PI-cl.viewangles[PITCH]);
 	*dy=Cheat_Wrap(atan2f(winner[1],winner[0])*180.0f/(float)M_PI-cl.viewangles[YAW]);
-	return true;
+	return found;
+}
+
+static int Cheat_GuideTarget(float *dp,float *dy)
+{
+	return Cheat_Target(z0h1xx3d_aim_fov.value,(int)z0h1xx3d_aim_bone.value,
+		(int)z0h1xx3d_aim_target.value,z0h1xx3d_aim_visible.value != 0,dp,dy);
 }
 
 static void Cheat_Text( int cx, int y, const char *text, int r, int g, int b )
@@ -691,13 +702,13 @@ static void Cheat_Box( float x, float y, float w, float h, float t, int r, int g
 }
 
 #include "graphics_v4.h"
-static void Cheat_Circle( float fov, int bone, qboolean silent )
+static void Cheat_Circle( float fov, qboolean silent )
 {
 	float dp, dy;
 	float cx = refState.width*0.5f, cy = refState.height*0.5f;
 	float radius = Menu_FovRadius(fov);
 	if(radius <= 0) return;
-		qboolean hit = Cheat_Target( fov, bone, (int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0.0f, &dp, &dy );
+	qboolean hit = Cheat_GuideTarget(&dp,&dy) != 0;
 	int r = hit ? 255 : ( silent ? 255 : 0 );
 	int g = hit ? 40 : ( silent ? 210 : 255 );
 
@@ -706,7 +717,7 @@ static void Cheat_Circle( float fov, int bone, qboolean silent )
 	for( int i = 0; i < 96; i++ )
 	{
 		float a0 = i * ( M_PI * 2.0 / 96.0 ), a1 = ( i + 1 ) * ( M_PI * 2.0 / 96.0 );
-		if( rainbow ) V4_Rainbow( ink, a0, 230 );
+		if( rainbow && !hit ) V4_Rainbow( ink, a0, 230 );
 		Cheat_Line( cx + cos( a0 ) * radius, cy + sin( a0 ) * radius,
 			cx + cos( a1 ) * radius, cy + sin( a1 ) * radius, 2.0f, ink[0], ink[1], ink[2], ink[3] );
 	}
@@ -2782,7 +2793,7 @@ static void Cheat_Menu( void )
 		ROW(0,"No recoil",norecoil); ROW(1,"No spread (predicted)",nospread); ROW(2,"Triggerbot",triggerbot);
 		PICK(3,"Trigger target",trigger_target,targets,3);
 		Menu_Points(376,&z0h1xx3d_trigger_bone);
-		BAR(5,"Repeat interval",trigger_ms,40,500," ms");
+		BAR(5,"Repeat interval",trigger_ms,0,500," ms");
 		for( int n=0;n<2;++n ) {
 			convar_t *v=n ? &z0h1xx3d_nosmoke : &z0h1xx3d_noflash;
 			int x=145+n*395;
@@ -3014,7 +3025,7 @@ static void Cheat_DrawWorld( void )
 	if( z0h1xx3d_fov_circle.value )
 	{
 		if( z0h1xx3d_aimbot.value )
-			Cheat_Circle( z0h1xx3d_aim_fov.value, (int)z0h1xx3d_aim_bone.value, z0h1xx3d_silent_aim.value != 0 );
+			Cheat_Circle( z0h1xx3d_aim_fov.value, z0h1xx3d_silent_aim.value != 0 );
 	}
 	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
 	int counts[11] = {0};
@@ -3232,7 +3243,7 @@ static void Cheat_DrawESP( void )
 }
 
 // CL_CreateCmd has already populated the movement trace with solid players.
-static qboolean Cheat_TriggerHit( usercmd_t *cmd )
+static int Cheat_TriggerHit( usercmd_t *cmd )
 {
 	vec3_t start, end, forward, angles;
 	pmtrace_t tr;
@@ -3265,12 +3276,34 @@ static qboolean Cheat_TriggerHit( usercmd_t *cmd )
 		if( VectorLength(offset)>(j==0 ? 4.5f : 7.0f) ) continue;
 		if( Cheat_PointScore(pt,&score) && (best<0 || score<best) ) best=score;
 	}
-	return best>=0;
+	return best>=0 ? index : 0;
 }
 
-static void Cheat_ApplyAim( usercmd_t *cmd )
+typedef struct {
+	int target, weapon;
+	double since, next;
+	qboolean release;
+} shot_clock_t;
+
+static int Shot_Due(shot_clock_t *clock,int id,int weapon,double now,int reaction,int interval)
 {
-	float dp = 0.0f, dy = 0.0f;
+	if(clock->weapon!=weapon || now<clock->since)
+		*clock=(shot_clock_t){0};
+	if(!id) { clock->target=0; clock->release=false; return 0; }
+	if(clock->target!=id) {
+		clock->target=id;
+		clock->weapon=weapon;
+		clock->since=now;
+	}
+	if(clock->release && interval>0) { clock->release=false; return 0; }
+	if(now < clock->since + reaction*0.001 || (interval>0 && now<clock->next)) return 0;
+	clock->release=interval>0;
+	clock->next=now+interval*0.001;
+	return 1;
+}
+
+static void Cheat_ApplyAim( usercmd_t *cmd, int target, float dp, float dy )
+{
 	qboolean firing;
 	qboolean silent;
 	qboolean rage;
@@ -3308,8 +3341,7 @@ static void Cheat_ApplyAim( usercmd_t *cmd )
 	}
 
 	if( !z0h1xx3d_aimbot.value || (!firing && !(silent ? rage : z0h1xx3d_aim_always.value != 0)) ) return;
-	if( !Cheat_Target( z0h1xx3d_aim_fov.value, (int)z0h1xx3d_aim_bone.value,
-		(int)z0h1xx3d_aim_target.value, z0h1xx3d_aim_visible.value != 0, &dp, &dy )) return;
+	if( !target ) return;
 	if( silent )
 	{
 		float targetYaw = Cheat_Wrap( cl.viewangles[YAW] + dy );
@@ -3349,20 +3381,21 @@ void Cheat_Aim( usercmd_t *cmd )
 	const qboolean live = gun && !cl.intermission && !cls.spectator &&
 		cl.local.health > 0 && cl.viewentity == cl.playernum + 1 &&
 		cls.key_dest == key_game && !menu.open && !overlayOpen && !z0h1xx3d_preview.value;
-	static double nextShot;
-	static qboolean release;
-	if( !live || !z0h1xx3d_triggerbot.value || (cmd->buttons & IN_ATTACK) )
-	{
-		nextShot = 0;
-		release = false;
-	}
-	else if( release ) release = false;
-	else if( host.realtime >= nextShot && Cheat_TriggerHit(cmd) )
-	{
-		cmd->buttons |= IN_ATTACK;
-		release = true;
-		nextShot = host.realtime + bound(40.0f,z0h1xx3d_trigger_ms.value,500.0f)*0.001;
-	}
-
-	if(!overlayOpen && !z0h1xx3d_preview.value) Cheat_ApplyAim( cmd );
+	static shot_clock_t autoClock, triggerClock;
+	const double now=Platform_DoubleTime();
+	const int ready=live && !cls.demoplayback && !cl.background && cl.validsequence && !(cmd->buttons & IN_ATTACK);
+	const int enabled=ready && z0h1xx3d_aimbot.value && Cvar_VariableValue("v4_auto_shot");
+	float dp=0,dy=0;
+	int target=0;
+	if(z0h1xx3d_aimbot.value && (enabled || (cmd->buttons & IN_ATTACK) ||
+		(z0h1xx3d_silent_aim.value ? z0h1xx3d_silent_rage.value : z0h1xx3d_aim_always.value)))
+		target=Cheat_GuideTarget(&dp,&dy);
+	int enemy=enabled && target && Cheat_MatchesTeam(Cheat_DisplayTeam(cl.playernum+1),Cheat_DisplayTeam(target),0);
+	int trigger=ready && !enemy && z0h1xx3d_triggerbot.value ? Cheat_TriggerHit(cmd) : 0;
+	int fire=Shot_Due(&autoClock,enemy ? target : 0,weapon,now,
+		bound(0,Cvar_VariableValue("v4_auto_reaction"),1000),bound(0,Cvar_VariableValue("v4_auto_interval"),1000));
+	fire |= Shot_Due(&triggerClock,trigger,weapon,now,
+		bound(0,Cvar_VariableValue("v4_trigger_reaction"),1000),bound(0,z0h1xx3d_trigger_ms.value,500));
+	if(fire) cmd->buttons |= IN_ATTACK;
+	if(!overlayOpen && !z0h1xx3d_preview.value) Cheat_ApplyAim(cmd,target,dp,dy);
 }
