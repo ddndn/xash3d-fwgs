@@ -629,15 +629,6 @@ static qboolean Host_FilterTime( double time )
 {
 	static double	oldtime;
 	double scale = sys_timescale.value;
-#if !XASH_DEDICATED
-	// Only advance a simulation hosted by this device.
-	if( SV_Active() && !Host_IsDedicated() && !CL_IsPlaybackDemo() && !CL_IsRecordDemo() )
-	{
-		const float rate = Cvar_VariableValue("v4_host_rate");
-		if( rate >= 10 && rate <= 100 )
-			scale *= (int)(rate + 0.5f) / 10.0;
-	}
-#endif
 
 	host.realtime += time * scale;
 	double dt = host.realtime - oldtime;

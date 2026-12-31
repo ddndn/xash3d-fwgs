@@ -1,7 +1,6 @@
-/* V4 display, touch and server plugin state. */
+/* V4 display and touch controls. */
 #ifndef GRAPHICS_V4_H
 #define GRAPHICS_V4_H
-int V4_PluginLinked(void);
 void V4_GraphicsInit( void );
 void V4_GraphicsShutdown( void );
 void V4_GraphicsUpdate( void );

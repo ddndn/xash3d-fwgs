@@ -52,12 +52,10 @@ static const struct { const char *name, *description; int def, min, max; } v4_se
 	{ "v4_vm_x", "Vm X", 0, -15, 15 },
 	{ "v4_vm_y", "Vm Y", 0, -15, 15 },
 	{ "v4_vm_z", "Vm Z", 0, -15, 15 },
-	{ "v4_host_rate", "Hosted match speed in tenths", 10, 10, 100 },
 	{ "v4_auto_shot", "auto shot", 0, 0, 1 },
 	{ "v4_auto_reaction", "auto reaction", 0, 0, 1000 },
 	{ "v4_auto_interval", "auto interval", 0, 0, 1000 },
 	{ "v4_trigger_reaction", "trigger reaction", 0, 0, 1000 },
-	{ "v4_online_rate", "Online speed request", 10, 10, 100 },
 	{ "v4_designer", "Custom ESP renderer", 0, 0, 1 },
 	{ "v4_frame", "Shape", 0, 0, 15 },
 	{ "v4_frame_width", "Stroke", 17, 5, 60 },
@@ -134,87 +132,8 @@ static void V4_OpenCustomizations_f( void )
 }
 #endif
 
-static struct {
-	char command[32];
-	int session, tenths, last, pending;
-	double changed;
-} speedLink;
-
-static int V4_RemotePlay(void)
-{
-	return cls.state == ca_active && cls.signon == SIGNONS && !SV_Active() &&
-		!cls.demoplayback && !cl.background && !cls.spectator;
-}
-
-int V4_PluginLinked(void)
-{
-	return speedLink.command[0] && speedLink.session==cl.servercount && V4_RemotePlay();
-}
-
-static void V4_RequestSpeed(int value)
-{
-	if (speedLink.tenths)
-		CL_ServerCommand(true,"%s %d\n",speedLink.command,value);
-	else
-		CL_ServerCommand(true,"%s %d.%d\n",speedLink.command,value/10,value%10);
-	Con_Printf("Requested %d.%dx from the server plugin.\n",value/10,value%10);
-	speedLink.last=value;
-}
-
-static void V4_SpeedLink_f(void)
-{
-	const char *name=Cmd_Argv(1);
-	if (Cmd_Argc()==2 && !Q_strcmp(name,"off")) {
-		if (speedLink.command[0] && V4_RemotePlay() && cl.servercount==speedLink.session)
-			V4_RequestSpeed(10);
-		memset(&speedLink,0,sizeof(speedLink));
-		Con_Printf("Speed link off.\n");
-		return;
-	}
-	if (Cmd_Argc()<2 || Cmd_Argc()>3 || !*name || Q_strlen(name)>=sizeof(speedLink.command) ||
-		(Cmd_Argc()==3 && Q_strcmp(Cmd_Argv(2),"tenths"))) {
-		Con_Printf("Usage: v4_speed_link <plugin_command> [tenths] or v4_speed_link off\n");
-		return;
-	}
-	for (const char *p=name; *p; ++p)
-		if (!((*p>='A' && *p<='Z') || (*p>='a' && *p<='z') ||
-			(*p>='0' && *p<='9') || *p=='_')) {
-			Con_Printf("Use a plugin command containing letters, numbers or underscores.\n");
-			return;
-		}
-	if (!V4_RemotePlay()) {
-		Con_Printf("Join your plugin server as a player first.\n");
-		return;
-	}
-	memset(&speedLink,0,sizeof(speedLink));
-	Q_strncpy(speedLink.command,name,sizeof(speedLink.command));
-	speedLink.tenths=Cmd_Argc()==3;
-	speedLink.session=cl.servercount;
-	Con_Printf("Speed link enabled for this map. Server approval required.\n");
-}
-
-static void V4_UpdateSpeedLink(void)
-{
-	if (!speedLink.command[0]) return;
-	if (!V4_RemotePlay() || cl.servercount!=speedLink.session) {
-		memset(&speedLink,0,sizeof(speedLink));
-		return;
-	}
-	float raw=Cvar_VariableValue("v4_online_rate");
-	if (!(raw>=10 && raw<=100)) return;
-	int value=(int)(raw+0.5f);
-	double now=Platform_DoubleTime();
-	if (value!=speedLink.pending) {
-		speedLink.pending=value;
-		speedLink.changed=now;
-	}
-	if (value!=speedLink.last && now-speedLink.changed>=0.35)
-		V4_RequestSpeed(value);
-}
-
 void V4_GraphicsInit( void )
 {
-	Cmd_AddRestrictedCommand("v4_speed_link",V4_SpeedLink_f,"Connect online speed slider to a server plugin");
 	for( size_t i = 0; i < ARRAYSIZE( v4_settings ); ++i )
 	{
 		char value[32];
@@ -232,8 +151,6 @@ void V4_GraphicsInit( void )
 
 void V4_GraphicsShutdown( void )
 {
-	Cmd_RemoveCommand("v4_speed_link");
-	memset(&speedLink,0,sizeof(speedLink));
 #if XASH_ANDROID && XASH_SDL
 	Cmd_RemoveCommand( "customizations" );
 #endif
@@ -241,7 +158,6 @@ void V4_GraphicsShutdown( void )
 
 void V4_GraphicsUpdate( void )
 {
-	V4_UpdateSpeedLink();
 	qboolean models = cls.state == ca_active && !cls.demoplayback && !cl.background &&
 		!cls.spectator && cls.signon == SIGNONS && cl.playernum >= 0 && cl.playernum < cl.maxclients;
 	if( models != Cvar_VariableValue( "v4_local_models" ))
@@ -470,29 +386,6 @@ int V4_WatermarkTouch(int type,int finger,float nx,float ny)
  return true;
 }
 
-static double V4_MatchRate(double now, double timestamp, int session, int active)
-{
-	static int tracking, lastSession;
-	static double start, initial, previous, rate;
-	if (!active || !tracking || session != lastSession || timestamp < previous ||
-		now < start || now - start > 3.0)
-	{
-		tracking = active;
-		lastSession = session;
-		start = now;
-		initial = previous = timestamp;
-		rate = -1;
-	}
-	else if (now - start >= 1.5)
-	{
-		rate = (timestamp - initial) / (now - start);
-		start = now;
-		initial = timestamp;
-	}
-	previous = timestamp;
-	return rate;
-}
-
 void V4_DrawDiagnostics( void )
 {
 	static double stamp, sample, groundSince;
@@ -500,8 +393,6 @@ void V4_DrawDiagnostics( void )
 	static float fps, history[48], prevSpeed, contactMs;
 	static qboolean previousGround, trainingActive;
 	double now = Platform_DoubleTime();
-	const double matchRate = V4_MatchRate(now, cl.mtime[0], cl.servercount,
-		cls.state == ca_active && !cl.background && cls.signon == SIGNONS);
 	if( cls.state != ca_active || cl.background || cls.signon != SIGNONS )
 	{
 		wm.w=0; wm.held=wm.drag=false;
@@ -558,12 +449,7 @@ void V4_DrawDiagnostics( void )
 		else Q_snprintf( lines[n++], 96, "%d ms", cl.players[cl.playernum].ping );
 	}
 	if( V4_Value( "v4_speed", 0, 1 ) && !cls.spectator )
-		{
-		if (matchRate >= 0)
-			Q_snprintf(lines[n++], 96, "%.0f u/s   Match %.1fx", speed, matchRate);
-		else
-			Q_snprintf(lines[n++], 96, "%.0f u/s   Match --", speed);
-	}
+		Q_snprintf( lines[n++], 96, "%.0f u/s", speed );
 	if(n>1){
   for(int i=1;i<n;i++){
    Q_strncat(lines[0],"   ",96);
