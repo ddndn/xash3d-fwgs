@@ -58,6 +58,62 @@ static const struct { const char *name, *description; int def, min, max; } v4_se
 	{ "v4_auto_interval", "auto interval", 0, 0, 1000 },
 	{ "v4_trigger_reaction", "trigger reaction", 0, 0, 1000 },
 	{ "v4_online_rate", "Online speed request", 10, 10, 100 },
+	{ "v4_designer", "Custom ESP renderer", 0, 0, 1 },
+	{ "v4_frame", "Shape", 0, 0, 15 },
+	{ "v4_frame_width", "Stroke", 17, 5, 60 },
+	{ "v4_frame_arm", "Corner size", 24, 5, 50 },
+	{ "v4_frame_alpha", "Border opacity", 240, 10, 255 },
+	{ "v4_frame_fill", "Fill opacity", 20, 0, 180 },
+	{ "v4_frame_cycle", "Rainbow border", 0, 0, 1 },
+	{ "v4_frame_override", "Override team color", 0, 0, 1 },
+	{ "v4_frame_rgb", "Box color", 6351085, 0, 16777215 },
+	{ "v4_frame_pad", "Padding", 0, 0, 12 },
+	{ "v4_path", "Line design", 0, 0, 15 },
+	{ "v4_origin", "Start", 0, 0, 6 },
+	{ "v4_anchor", "End", 0, 0, 2 },
+	{ "v4_path_width", "Thickness", 14, 5, 60 },
+	{ "v4_path_alpha", "Opacity", 195, 10, 255 },
+	{ "v4_path_cycle", "Rainbow lines", 0, 0, 1 },
+	{ "v4_path_edge", "Dark outline", 0, 0, 1 },
+	{ "v4_path_dot", "Endpoint dot", 0, 0, 1 },
+	{ "v4_path_curve", "Bend", 16, 2, 50 },
+	{ "v4_lock_line", "Show target line", 0, 0, 1 },
+	{ "v4_lock_path", "Line design", 0, 0, 15 },
+	{ "v4_lock_rgb", "Line color", 16729692, 0, 16777215 },
+	{ "v4_lock_cycle", "Rainbow line", 0, 0, 1 },
+	{ "v4_lock_width", "Thickness", 18, 5, 60 },
+	{ "v4_lock_alpha", "Opacity", 245, 10, 255 },
+	{ "v4_lock_mark", "Marker", 0, 0, 3 },
+	{ "v4_lock_size", "Marker radius", 6, 2, 24 },
+	{ "v4_ret_shape", "Shape", 0, 0, 13 },
+	{ "v4_ret_angle", "Rotation", 0, 0, 359 },
+	{ "v4_ret_spin", "Spin", 0, 0, 360 },
+	{ "v4_ret_radius", "Radius", 9, 2, 36 },
+	{ "v4_ret_dot", "Dot size", 2, 1, 16 },
+	{ "v4_ret_edge", "Outline width", 1, 1, 5 },
+	{ "v4_ret_edge_rgb", "Outline color", 0, 0, 16777215 },
+	{ "v4_ret_x", "Horizontal offset", 0, -60, 60 },
+	{ "v4_ret_y", "Vertical offset", 0, -60, 60 },
+	{ "v4_ret_pulse", "Pulse amount", 0, 0, 16 },
+	{ "v4_ret_split", "Individual rainbow arms", 0, 0, 1 },
+	{ "v4_finish", "First person finish", 0, 0, 11 },
+	{ "v4_coat_rgb", "Base color", 7888383, 0, 16777215 },
+	{ "v4_coat_alt", "Accent color", 4319962, 0, 16777215 },
+	{ "v4_coat_cycle", "Rainbow finish", 0, 0, 1 },
+	{ "v4_coat_luma", "Brightness", 100, 15, 180 },
+	{ "v4_coat_speed", "Animation speed", 100, 10, 400 },
+	{ "v4_coat_density", "Band density", 8, 1, 32 },
+	{ "v4_wire", "Wireframe", 0, 0, 2 },
+	{ "v4_wire_rgb", "Wire color", 6946803, 0, 16777215 },
+	{ "v4_wire_cycle", "Rainbow wire", 0, 0, 1 },
+	{ "v4_wire_alpha", "Wire opacity", 210, 10, 255 },
+	{ "v4_wire_glow", "Additive edges", 0, 0, 1 },
+	{ "v4_map_tint", "Color map geometry", 0, 0, 1 },
+	{ "v4_map_rgb", "World color", 6329599, 0, 16777215 },
+	{ "v4_map_cycle", "Rainbow world", 0, 0, 1 },
+	{ "v4_map_strength", "Intensity", 28, 0, 90 },
+	{ "v4_map_blend", "Blend", 0, 0, 2 },
+	{ "v4_map_speed", "Cycle speed", 60, 5, 300 },
 };
 
 static float V4_Value( const char *name, float low, float high )
@@ -208,7 +264,7 @@ void V4_GraphicsUpdate( void )
 
 	/* Accept a single bounded, complete snapshot. Never execute imported text. */
 	int values[ARRAYSIZE( v4_settings )];
-	char data[1024], *s = data, *end;
+	char data[4096], *s = data, *end;
 	size_t n = fread( data, 1, sizeof( data ) - 1, f );
 	fclose( f );
 	if( n == sizeof( data ) - 1 ) return;
@@ -309,20 +365,52 @@ static void V4_DrawComposition( void )
 		float gap=V4_Value("v4_cross_gap",0,20)*scale;
 		float t=V4_Value("v4_cross_width",1,8)*scale;
 		int alpha=(int)V4_Value("v4_cross_alpha",20,255);
-		int pieces=V4_Value("v4_cross_dot",0,1)?5:4;
-		qboolean rainbow=V4_Value("v4_cross_cycle",0,1)!=0;
-		for(int pass=(int)V4_Value("v4_cross_outline",0,1);pass>=0;--pass)
-		{
-			float pad=pass?scale:0;
-			if(pass){ MakeRGBA(color,0,0,0,alpha); }
-			else if(rainbow) V4_Rainbow(color,0,alpha);
+#define RET(k) Cvar_VariableValue("v4_ret_" k)
+		int shape=RET("shape"),split=RET("split"),cycle=V4_Value("v4_cross_cycle",0,1);
+		float angle=fmod(RET("angle")+host.realtime*RET("spin"),360)*M_PI/180;
+		float pulse=scale*RET("pulse")*(.5f+.5f*sinf(host.realtime*4));
+		float radius=scale*RET("radius")+pulse,dot=scale*RET("dot"),edge=scale*RET("edge");
+		gap+=pulse;x+=scale*RET("x");y+=scale*RET("y");
+		int n=shape==4||shape==5?36:shape==8?8:shape==9?3:shape==10?6:4;
+		for(int pass=(int)V4_Value("v4_cross_outline",0,1);pass>=0;--pass){
+			float pad=pass?edge:0;
+			if(pass)V4_Color("v4_ret_edge_rgb",color,alpha);
+			else if(cycle)V4_Rainbow(color,0,alpha);
 			else V4_Color("v4_cross_rgb",color,alpha);
-			for(int i=0;i<pieces;++i){
-				float dx=i==0?-len-gap:i==1?gap:-t/2;
-				float dy=i==2?-len-gap:i==3?gap:-t/2;
-				V4_Rect(x+dx-pad,y+dy-pad,(i<2?len:t)+2*pad,(i==2||i==3?len:t)+2*pad,color);
+			ref.dllFuncs.GL_SetRenderMode(kRenderTransTexture);
+			ref.dllFuncs.GL_Bind(XASH_TEXTURE0,R_GetBuiltinTexture(REF_WHITE_TEXTURE));
+			ref.dllFuncs.Begin(TRI_QUADS);
+			for(int i=0;i<n+(shape==5?4:0);i++){
+				if(shape==11||(shape==1&&i==3)||(shape==3&&i>1))continue;
+				if(split&&!pass)V4_Rainbow(color,i*6.2831853f/n,alpha);
+				ref.dllFuncs.Color4ub(color[0],color[1],color[2],alpha);
+				float a=angle+i*2*M_PI/n,b=a+2*M_PI/n;
+				if(shape==2||shape==7){a+=M_PI/4;b+=M_PI/4;}
+				if(shape==3)a=angle+M_PI*(.25f+i*.5f);
+				if(shape==9)a-=M_PI*.5f;
+				if(i>=n)a=angle+(i-n)*M_PI/2;
+				float u=cosf(a),v=sinf(a),start=gap+(i>=n?radius:0);
+				float ax=u*start,ay=v*start,bx=ax+len*u,by=ay+len*v;
+				if(shape>=4&&shape<=7&&i<n){
+					ax=u*radius;ay=v*radius;bx=radius*cosf(b);by=radius*sinf(b);
+				}
+				if(shape==12){ax=u*radius+v*len*.5f;ay=v*radius-u*len*.5f;bx=ax-v*len;by=ay+u*len;}
+				if(shape==13){bx-=v*len*.65f;by+=u*len*.65f;}
+				float dist=hypotf(bx-ax,by-ay);
+				if(dist<.01f)continue;
+				u=(bx-ax)/dist;v=(by-ay)/dist;
+				float nx=-v*(t*.5f+pad),ny=u*(t*.5f+pad);
+				ax+=x-u*pad;ay+=y-v*pad;bx+=x+u*pad;by+=y+v*pad;
+				ref.dllFuncs.Vertex3f(ax+nx,ay+ny,0);ref.dllFuncs.Vertex3f(bx+nx,by+ny,0);
+				ref.dllFuncs.Vertex3f(bx-nx,by-ny,0);ref.dllFuncs.Vertex3f(ax-nx,ay-ny,0);
 			}
+			ref.dllFuncs.End();
+			ref.dllFuncs.GL_SetRenderMode(kRenderNormal);
+			if(shape==11||V4_Value("v4_cross_dot",0,1))
+				V4_Rect(x-dot*.5f-pad,y-dot*.5f-pad,dot+2*pad,dot+2*pad,color);
 		}
+#undef RET
+
 	}
 }
 

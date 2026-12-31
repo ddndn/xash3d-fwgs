@@ -462,7 +462,7 @@ function displayGroup(rows){
 tabs.Style=['<path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',{
  'Camera':displayGroup([t('camera','Custom FOV'),r('fov','Horizontal FOV',90,60,120,'°'),s('aspect','Aspect ratio',['Automatic','4:3','5:4','16:9','16:10','21:9','Custom']),r('ratio','Custom width per 100',178,100,320,'')]),
  'Scene':displayGroup([t('tint','Scene tint'),rgb('tint_rgb','Tint color',0xb8c9ff),r('tint_alpha','Opacity',20,0,45,'%'),r('exposure','Brightness',0,-30,30,'%'),t('fog','Scenery fog'),rgb('fog_rgb','Fog color',0x8d97ad),r('fog_start','Start',512,128,2048,' u'),r('fog_distance','Depth',2048,256,8192,' u')]),
- 'Crosshair':displayGroup([t('rainbow_cross','Custom crosshair'),{t:'reticle'},t('cross_cycle','Rainbow color',true),rgb('cross_rgb','Color',0x40ee94),t('cross_dot','Center dot'),t('cross_outline','Black outline'),r('cross_length','Length',8,1,30,' px'),r('cross_gap','Gap',4,0,20,' px'),r('cross_width','Thickness',2,1,8,' px'),r('cross_alpha','Opacity',220,20,255,'')]),
+ 'Crosshair':displayGroup([t('rainbow_cross','Custom crosshair'),{t:'reticle'},t('cross_cycle','Rainbow color',true),rgb('cross_rgb','Color',0x40ee94),t('cross_dot','Center dot'),t('cross_outline','Outline'),r('cross_length','Length',8,1,30,' px'),r('cross_gap','Gap',4,0,20,' px'),r('cross_width','Thickness',2,1,8,' px'),r('cross_alpha','Opacity',220,20,255,'')]),
  'Viewmodel':displayGroup([t('vm','Custom viewmodel'),r('vm_fov','Weapon FOV',90,50,130,'°'),r('vm_x','Left / right',0,-15,15,''),r('vm_y','Down / up',0,-15,15,''),r('vm_z','Near / far',0,-15,15,'')]),
  'Watermark':displayGroup([{t:'v4note',l:'Hold the watermark for a moment and drag. Choose a different corner to reposition it.'},t('fps','FPS'),t('ping','Ping'),t('speed','Speed'),rgb('hud_rgb','Text color',0xffffff),s('hud_pos','Position',['Top left','Top right','Bottom left','Bottom right']),r('hud_scale','Text scale',100,75,300,'%'),t('training','Local movement graph')]),
  'Rainbow':displayGroup([t('rainbow_menu','Menu'),t('rainbow_world','Scene tint'),t('rainbow_guide','FOV circle'),r('guide_size','Fallback circle',30,10,40,'%'),r('rainbow_speed','Cycle speed',100,20,300,'%')]),
@@ -493,6 +493,12 @@ A.Backtrack=V.Backtrack;delete V.Backtrack;
 V.Effects=M.Effects;delete M.Effects;
 M['Antiaim (local)']=M['Player appearance'];delete M['Player appearance'];
 }
+tabs.Visuals[1]["Box designs"]=displayGroup([t("designer", "Custom ESP renderer"),{t:'v4note',l:"Enable Player ESP and Bounding box. Custom mode replaces the client player overlay. Turn it off for the original labels and history."},s("frame", "Shape", ["Rectangle", "Corners", "Rounded", "Double frame", "Cut corners", "Diamond", "Hexagon", "Octagon", "Ellipse", "Brackets", "Top and bottom", "Side rails", "Cross corners", "Offset depth", "Dashed frame", "Scope"]),r("frame_width", "Stroke", 17, 5, 60, " /10 px"),r("frame_arm", "Corner size", 24, 5, 50, "%"),r("frame_alpha", "Border opacity", 240, 10, 255, ""),r("frame_fill", "Fill opacity", 20, 0, 180, ""),t("frame_cycle", "Rainbow border"),t("frame_override", "Override team color"),rgb("frame_rgb", "Box color", 6351085),r("frame_pad", "Padding", 0, 0, 12, " px")]);
+tabs.Visuals[1]["Snap line designs"]=displayGroup([{t:'v4note',l:"Enable Custom ESP renderer and Snap lines in Player ESP."},s("path", "Line design", ["Solid", "Dash", "Dots", "Dash dot", "Double rail", "Taper", "Arc left", "Arc right", "Wave", "Zigzag", "Steps", "Elbow", "Pulse", "Comet", "Arrow", "Spectrum"]),s("origin", "Start", ["Bottom", "Center", "Top", "Left", "Right", "Bottom left", "Bottom right"]),s("anchor", "End", ["Feet", "Center", "Head"]),r("path_width", "Thickness", 14, 5, 60, " /10 px"),r("path_alpha", "Opacity", 195, 10, 255, ""),t("path_cycle", "Rainbow lines"),t("path_edge", "Dark outline"),t("path_dot", "Endpoint dot"),r("path_curve", "Bend", 16, 2, 50, "%")]);
+tabs.Aim[1]["Target line"]=displayGroup([t("lock_line", "Show target line"),{t:'v4note',l:"Tracks the selected aim point with prediction. Works with both aim modes."},s("lock_path", "Line design", ["Solid", "Dash", "Dots", "Dash dot", "Double rail", "Taper", "Arc left", "Arc right", "Wave", "Zigzag", "Steps", "Elbow", "Pulse", "Comet", "Arrow", "Spectrum"]),rgb("lock_rgb", "Line color", 16729692),t("lock_cycle", "Rainbow line"),r("lock_width", "Thickness", 18, 5, 60, " /10 px"),r("lock_alpha", "Opacity", 245, 10, 255, ""),s("lock_mark", "Marker", ["Ring", "Cross", "Diamond", "None"]),r("lock_size", "Marker radius", 6, 2, 24, " px")]);
+tabs.Style[1]["Crosshair"].push(...displayGroup([s("ret_shape", "Shape", ["Plus", "T", "X", "Chevron", "Ring", "Ring and arms", "Diamond", "Square", "Star", "Three spokes", "Six spokes", "Dot", "Brackets", "Pinwheel"]),r("ret_angle", "Rotation", 0, 0, 359, "\u00b0"),r("ret_spin", "Spin", 0, 0, 360, "\u00b0/s"),r("ret_radius", "Radius", 9, 2, 36, " px"),r("ret_dot", "Dot size", 2, 1, 16, " px"),r("ret_edge", "Outline width", 1, 1, 5, " px"),rgb("ret_edge_rgb", "Outline color", 0),r("ret_x", "Horizontal offset", 0, -60, 60, " px"),r("ret_y", "Vertical offset", 0, -60, 60, " px"),r("ret_pulse", "Pulse amount", 0, 0, 16, " px"),t("ret_split", "Individual rainbow arms")]));
+tabs.Style[1]["Weapon finish"]=displayGroup([s("finish", "First person finish", ["Original", "Textured tint", "Solid", "Shaded", "Two tone", "Gradient", "Pulse", "Bands", "Metallic", "Heat map", "Prism", "Scan lines"]),rgb("coat_rgb", "Base color", 7888383),rgb("coat_alt", "Accent color", 4319962),t("coat_cycle", "Rainbow finish"),r("coat_luma", "Brightness", 100, 15, 180, "%"),r("coat_speed", "Animation speed", 100, 10, 400, "%"),r("coat_density", "Band density", 8, 1, 32, ""),s("wire", "Wireframe", ["Off", "Overlay", "Wire only"]),rgb("wire_rgb", "Wire color", 6946803),t("wire_cycle", "Rainbow wire"),r("wire_alpha", "Wire opacity", 210, 10, 255, ""),t("wire_glow", "Additive edges")]);
+tabs.Style[1]["World color"]=displayGroup([t("map_tint", "Color map geometry"),rgb("map_rgb", "World color", 6329599),t("map_cycle", "Rainbow world"),r("map_strength", "Intensity", 28, 0, 90, "%"),s("map_blend", "Blend", ["Tint", "Multiply", "Add"]),r("map_speed", "Cycle speed", 60, 5, 300, "%"),{t:'v4note',l:"Applied before player and weapon drawing. Scene tint is a separate full-screen filter."}]);
 for(const name of Object.keys(tabs.Style[1])) O[name]=name==='Camera';
 tabs.Movement[1].Movement.push(...displayGroup([t('sgs','SGS (beta)'),r('host_rate','Local match speed',10,10,100,''),{t:'v4note',l:'Only affects matches hosted on this phone.'},r('online_rate','Online movement',10,10,100,''),{t:'v4note',l:'Scales movement within server and player limits. 1.0× is off. Linking a plugin switches this slider to request mode.'}]));
 {
@@ -679,18 +685,36 @@ function pointButtons(o){
  ).join('')+'</div></div></div></div>';
 }
 function pointLabel(mask){return bone.filter((_,i)=>mask&(1<<i)).join(', ')}
+let retFrame=0;
 function reticle(){
+ cancelAnimationFrame(retFrame);
  const canvas=$('reticle');if(!canvas)return;
- const ctx=canvas.getContext('2d'),g=S.cross_gap,t=S.cross_width,l=S.cross_length;
- ctx.clearRect(0,0,100,100);
- ctx.globalAlpha=S.cross_alpha/255;
- const rects=[[-g-l,-t/2,l,t],[g,-t/2,l,t],[-t/2,-g-l,t,l],[-t/2,g,t,l]];
- if(S.cross_dot)rects.push([-t/2,-t/2,t,t]);
- for(let pad=S.cross_outline?1:0;pad>=0;--pad){
-  ctx.fillStyle=pad?'black':S.cross_cycle?'#ff455c':hex(S.cross_rgb);
-  for(const [x,y,w,h] of rects)ctx.fillRect(50+x-pad,50+y-pad,w+2*pad,h+2*pad);
+ const ctx=canvas.getContext('2d'),pi=Math.PI,l=S.cross_length,q=tabs.Style[1].Crosshair.find(o=>o.k==='ret_shape').o.indexOf(S.ret_shape);
+ const n=[4,4,4,4,36,36,4,4,8,3,6,4,4,4][q]||4;
+ const now=performance.now()/1000,pulse=S.ret_pulse*(.5+.5*Math.sin(now*4)),radius=S.ret_radius+pulse;
+ ctx.clearRect(0,0,100,100);ctx.save();
+ ctx.translate(50,50);const zoom=Math.min(1,46/(Math.max(Math.abs(S.ret_x),Math.abs(S.ret_y))+S.cross_gap+l+radius+5));ctx.scale(zoom,zoom);
+ ctx.translate(S.ret_x,S.ret_y);ctx.globalAlpha=S.cross_alpha/255;
+ ctx.rotate((S.ret_angle+now*S.ret_spin)*pi/180);
+ for(let pass=S.cross_outline?1:0;pass>=0;--pass){
+ const p=pass*S.ret_edge;
+ ctx.lineWidth=S.cross_width+2*p;
+ ctx.strokeStyle=ctx.fillStyle=pass?hex(S.ret_edge_rgb):S.cross_cycle?'hsl('+now*S.rainbow_speed*.573+',100%,60%)':hex(S.cross_rgb);
+ for(let i=0;i<n+(q===5?4:0);i++){
+ if(q===11||(q===1&&i===3)||(q===3&&i>1))continue;
+ if(!pass&&S.ret_split)ctx.strokeStyle='hsl('+(now*S.rainbow_speed*.573+360*i/n)+',100%,60%)';
+ let a=i*2*pi/n+(q===2||q===7?pi/4:q===9?-pi/2:0);
+ if(q===3)a=pi*(.25+i*.5);if(i>=n)a=(i-n)*pi/2;
+ ctx.save();ctx.rotate(a);ctx.beginPath();let g=S.cross_gap+pulse+(i>=n?radius:0);
+ if(q>=4&&q<=7&&i<n){ctx.moveTo(radius,0);ctx.lineTo(radius*Math.cos(2*pi/n),radius*Math.sin(2*pi/n))}
+ else if(q===12){ctx.moveTo(radius,-l/2-p);ctx.lineTo(radius,l/2+p)}
+ else{ctx.moveTo(g-p,0);ctx.lineTo(g+l+p,q===13?l*.65:0)}
+ ctx.stroke();ctx.restore()
  }
- canvas.style.animation=S.cross_cycle?'spectrum '+(628/S.rainbow_speed)+'s linear infinite':'none';
+ if(S.cross_dot||q===11){let d=S.ret_dot+2*p;ctx.fillRect(-d/2,-d/2,d,d)}
+ }
+ ctx.restore();
+ if(S.ret_spin||S.ret_pulse||S.ret_split||S.cross_cycle)retFrame=requestAnimationFrame(reticle)
 }
 function row(o){
  if(o.t==='reticle')return '<div class="reticle"><canvas id="reticle" width="100" height="100"></canvas></div>';

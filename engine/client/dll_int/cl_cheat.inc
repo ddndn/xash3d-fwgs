@@ -604,6 +604,7 @@ static float Menu_FovRadius(float percent)
 	return refState.height * bound(0.0f,percent,40.0f) * 0.005f;
 }
 
+static vec3_t selectedPoint;
 static int Cheat_Target( float fov, int selection, int targetMode, qboolean requireVisible, float *dp, float *dy )
 {
 	vec3_t eye, winner;
@@ -642,6 +643,7 @@ static int Cheat_Target( float fov, int selection, int targetMode, qboolean requ
 			VectorSubtract(point,eye,direction);
 			if( VectorLength(direction)<1.0f ) continue;
 			VectorCopy(direction,winner);
+			VectorCopy(point,selectedPoint);
 			found=i;
 			best=score;
 		}
@@ -3012,6 +3014,151 @@ static int ESP_Packed( float value )
 
 #include "cl_backtrack.inc"
 
+#define FX(key) Cvar_VariableValue("v4_" key)
+static int FxHue(float phase){
+	rgba_t c; V4_Rainbow(c,phase,255);
+	return (c[0]<<16)|(c[1]<<8)|c[2];
+}
+
+static void FxPath(float x,float y,float X,float Y,int mode,float width,int rgb,int alpha,float bend)
+{
+	float dx=X-x,dy=Y-y,d=hypotf(dx,dy);
+	if(d<0.5f)return;
+	float u=dx/d,v=dy/d;
+#define SEG(a,b,c,e) Cheat_Line(a,b,c,e,width,ESP_RGB(rgb),alpha)
+	if(mode==0){SEG(x,y,X,Y);return;}
+	if(mode==4){
+		float a=v*width,b=u*width;
+		SEG(x-a,y+b,X-a,Y+b);SEG(x+a,y-b,X+a,Y-b);return;
+	}
+	if(mode==10||mode==11){
+		float m=mode==10?(y+Y)*0.5f:Y;
+		SEG(x,y,x,m);SEG(x,m,X,m);SEG(X,m,X,Y);return;
+	}
+	if(mode==14){
+		float a=Q_min(10*width,d*.35f);
+		SEG(x,y,X,Y);
+		for(int i=-1;i<=1;i+=2)SEG(X,Y,X-a*(u+i*v*.5f),Y-a*(v-i*u*.5f));
+		return;
+	}
+#undef SEG
+	int n=bound(4,(int)(d/12),36);
+	float ax=x,ay=y;
+	for(int i=1;i<=n;i++){
+		float t=(float)i/n,off=0,weight=width,opacity=alpha;
+		if(mode==6||mode==7) off=(mode==6?1:-1)*4*t*(1-t)*d*bend;
+		if(mode==8) off=sinf(6*M_PI*t)*Q_min(12,d*bend);
+		if(mode==9 && i<n)off=(i%2?1:-1)*Q_min(6,d*bend);
+		float bx=x+t*dx-v*off,by=y+t*dy+u*off;
+		if(mode==5)weight*=2.15f-1.9f*t;
+		if(mode==12)opacity*=.55f+.45f*sinf(t*10-host.realtime*5);
+		if(mode==13)opacity*=.08f+.92f*t;
+		int ink=mode==15 && rgb?FxHue(t*5):rgb;
+		float frac=mode==1?.62f:mode==2?Q_min(1,width*n/d):mode==3?(i%2?.75f:.18f):1;
+		Cheat_Line(ax,ay,ax+(bx-ax)*frac,ay+(by-ay)*frac,weight,ESP_RGB(ink),(int)opacity);
+		ax=bx;ay=by;
+	}
+}
+
+static void DrawSelected(void)
+{
+	if(!FX("lock_line")||!z0h1xx3d_aimbot.value||!cl.validsequence||cls.spectator||cl.local.health<=0)return;
+	float dp,dy;vec3_t p;
+	if(!Cheat_GuideTarget(&dp,&dy)||ref.dllFuncs.WorldToScreen(selectedPoint,p))return;
+	float cx=refState.width*.5f,cy=refState.height*.5f,x=cx*(1+p[0]),y=cy*(1-p[1]);
+	float s=bound(.85f,cy/360,2),rad=s*FX("lock_size"),t=s*FX("lock_width")*.1f;
+	int ink=FX("lock_cycle")?FxHue(0):(int)FX("lock_rgb"),alpha=FX("lock_alpha"),mark=FX("lock_mark");
+	FxPath(cx,cy,x,y,FX("lock_path"),t,ink,alpha,.16f);
+	if(mark==3)return;
+	int n=mark==0?24:mark==1?2:4;
+	for(int i=0;i<n;i++){
+		float a=i*2*M_PI/n,b=(i+1)*2*M_PI/n;
+		if(mark==1){a=i*M_PI*.5f;b=a+M_PI;}
+		Cheat_Line(x+rad*cosf(a),y+rad*sinf(a),x+rad*cosf(b),y+rad*sinf(b),t,ESP_RGB(ink),alpha);
+	}
+}
+
+static void DrawSnap(float X,float top,float height,int rgb,float s)
+{
+	int origin=FX("origin"),mode=FX("path"),alpha=FX("path_alpha");
+	float x=refState.width*((origin==3||origin==5)?0:(origin==4||origin==6)?1:.5f);
+	float y=refState.height*(origin==2?0:(origin==1||origin==3||origin==4)?.5f:1);
+	float Y=top+height*(1-.5f*FX("anchor")),t=s*FX("path_width")*.1f,b=FX("path_curve")*.01f;
+	if(FX("path_cycle"))rgb=FxHue(0);
+	if(FX("path_edge"))FxPath(x,y,X,Y,mode,t+2*s,0,alpha*.65f,b);
+	FxPath(x,y,X,Y,mode,t,rgb,alpha,b);
+	if(FX("path_dot"))Menu_Circle(X,Y,2*t,ESP_RGB(rgb),alpha);
+}
+
+static void DrawFrame(float x,float y,float w,float h,int rgb,float s)
+{
+	int mode=FX("frame"),a=FX("frame_alpha");
+	float p=FX("frame_pad")*s,t=FX("frame_width")*.1f*s;
+	x-=p;y-=p;w+=2*p;h+=2*p;
+	float X=x+w,Y=y+h,c=x+w*.5f,d=y+h*.5f,k=FX("frame_arm")*.01f*Q_min(w,h);
+	if(FX("frame_override"))rgb=FX("frame_rgb");
+	if(FX("frame_cycle"))rgb=FxHue(0);
+	if(z0h1xx3d_esp_fill.value){
+		int opacity=FX("frame_fill");
+		if(mode==2)Menu_RoundRect(x,y,w,h,k,ESP_RGB(rgb),opacity);
+		else if((mode>=4&&mode<=8)||mode==15){
+			int n=mode==4?8:mode==5?4:mode==6?6:mode==7?8:28;
+			float xs[]={x+k,X-k,X,X,X-k,x+k,x,x};
+			float ys[]={y,y,y+k,Y-k,Y,Y,Y-k,y+k};
+			Menu_BeginSolid();
+			ref.dllFuncs.Begin(TRI_TRIANGLE_FAN);
+			ref.dllFuncs.Color4ub(ESP_RGB(rgb),opacity);
+			ref.dllFuncs.Vertex3f(c,d,0);
+			for(int i=0;i<=n;i++){
+				float u=i*2*M_PI/n-M_PI/2;
+				if(mode==4)ref.dllFuncs.Vertex3f(xs[i%8],ys[i%8],0);
+				else ref.dllFuncs.Vertex3f(c+w*.5f*cosf(u),d+h*.5f*sinf(u),0);
+			}
+			ref.dllFuncs.End();
+			Menu_EndDraw();
+		}
+		else Menu_Fill(x,y,w,h,ESP_RGB(rgb),opacity);
+	}
+	for(int pass=!!z0h1xx3d_esp_outline.value;pass>=0;pass--){
+		int col=pass?0:rgb;
+		float z=t+(pass?2*s:0);
+#define EDGE(l,m,n,o) Cheat_Line(l,m,n,o,z,ESP_RGB(col),a)
+#define RECT(l,m,n,o) do{EDGE(l,m,n,m);EDGE(n,m,n,o);EDGE(n,o,l,o);EDGE(l,o,l,m);}while(0)
+		if(mode==2)Menu_RoundBorder(x,y,w,h,k,z,ESP_RGB(col),a);
+		else if(mode==5||mode==6||mode==7||mode==8||mode==15){
+			int n=mode==5?4:mode==6?6:mode==7?8:28;
+			for(int i=0;i<n;i++){
+				float u=i*2*M_PI/n-M_PI/2,v=u+2*M_PI/n;
+				EDGE(c+w*.5f*cosf(u),d+h*.5f*sinf(u),c+w*.5f*cosf(v),d+h*.5f*sinf(v));
+			}
+			if(mode==15){EDGE(x-k,d,x+k,d);EDGE(X-k,d,X+k,d);EDGE(c,y-k,c,y+k);EDGE(c,Y-k,c,Y+k);}
+		}else if(mode==14){
+			for(int i=0;i<2;i++){
+				FxPath(x,y+i*h,X,y+i*h,1,z,col,a,0);
+				FxPath(x+i*w,y,x+i*w,Y,1,z,col,a,0);
+			}
+		}else if(mode==0||mode==3||mode==13){
+			RECT(x,y,X,Y);
+			float q=Q_min(w*.18f,3*s);
+			if(mode==3)RECT(x+q,y+q,X-q,Y-q);
+			if(mode==13){q=k*.6f;RECT(x+q,y-q,X+q,Y-q);
+				for(int i=0;i<4;i++){float u=i%2?X:x,v=i<2?y:Y;EDGE(u,v,u+q,v-q);}}
+		}else{
+			for(int i=0;i<4;i++){
+				float u=i%2?X:x,v=i<2?y:Y,dx=i%2?-k:k,dy=i<2?k:-k;
+				if(mode==4){EDGE(u+dx,v,u,v+dy);EDGE(u+dx,v,c,v);EDGE(u,v+dy,u,d);}
+				else if(mode==12){EDGE(u-dx*.4f,v,u+dx,v);EDGE(u,v-dy*.4f,u,v+dy);}
+				else{
+					if(mode!=11)EDGE(u,v,mode==10?c:u+dx,v);
+					if(mode!=10)EDGE(u,v,u,(mode==9||mode==11)?d:v+dy);
+				}
+			}
+		}
+#undef RECT
+#undef EDGE
+	}
+}
+
 static void Cheat_DrawWorld( void )
 {
 	vec3_t eye, top, bot, head;
@@ -3021,6 +3168,7 @@ static void Cheat_DrawWorld( void )
 	Cheat_Register();
 	if( !Cheat_Eye( eye )) { Trail_Reset(); return; }
 	Trail_Draw(eye);
+	DrawSelected();
 
 	if( z0h1xx3d_fov_circle.value )
 	{
@@ -3030,7 +3178,9 @@ static void Cheat_DrawWorld( void )
 	if( !z0h1xx3d_esp.value || !cl.validsequence ) return;
 	int counts[11] = {0};
 	unsigned char live[MAX_CLIENTS+1] = {0};
-	const qboolean clientOverlay = csFrameOverlayV2 || csFrameOverlay || csOverlayV8;
+	const int custom=FX("designer");
+	const qboolean clientOverlay = !custom && (csFrameOverlayV2 || csFrameOverlay || csOverlayV8);
+	if(!custom) {
 	if( csFrameOverlayV2 || csFrameOverlay )
 	{
 		unsigned char teams[MAX_CLIENTS+1] = {0}, confirmed[MAX_CLIENTS+1] = {0};
@@ -3047,6 +3197,7 @@ static void Cheat_DrawWorld( void )
 	}
 	else if( csOverlayV8 ) csOverlayV8(eye,live,MAX_CLIENTS,counts);
 	else if( csDrawHUDBoxes ) csDrawHUDBoxes(eye);
+	}
 
 	old_ox = menu.ox;
 	old_oy = menu.oy;
@@ -3106,7 +3257,7 @@ static void Cheat_DrawWorld( void )
 
 		// Match the client palette when the engine draws boxes directly.
 		counts[8]--; counts[9]++;
-		if( csDrawHUDBoxes ) continue;
+		if( !custom && csDrawHUDBoxes ) continue;
 		int rgb = ESP_Packed(team==2 ? z0h1xx3d_esp_color_ct.value : z0h1xx3d_esp_color_t.value);
 		if( z0h1xx3d_esp_visible_override.value ) {
 			if( !Cheat_AimPoint( i, 0, head ))
@@ -3126,6 +3277,10 @@ static void Cheat_DrawWorld( void )
 		gap_v = 13.0f * ui_s;
 		gap_h = 7.0f * ui_s;
 
+		if(custom) {
+			if(z0h1xx3d_esp_lines.value) DrawSnap(pcx,py,ph,line,ui_s);
+			if(z0h1xx3d_esp_box.value) DrawFrame(px,py,pw,ph,rgb,ui_s);
+		} else {
 		if( z0h1xx3d_esp_lines.value )
 		{
 			Cheat_Line( refState.width * 0.5f, refState.height, pcx, py + ph, Q_max( 2.8f * ui_s, 2.5f ), 0, 0, 0, 110 );
@@ -3134,6 +3289,7 @@ static void Cheat_DrawWorld( void )
 
 		if(z0h1xx3d_esp_box.value) Cheat_DrawCornerBox( px, py, pw, ph, ui_s, r, g, b );
 
+				}
 		// Weapon badge above the box
 		if( z0h1xx3d_esp_tags.value )
 		{
@@ -3426,3 +3582,5 @@ void Cheat_Aim( usercmd_t *cmd )
 	if(fire) cmd->buttons |= IN_ATTACK;
 	if(!overlayOpen && !z0h1xx3d_preview.value) Cheat_ApplyAim(cmd,target,dp,dy);
 }
+
+#undef FX

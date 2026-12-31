@@ -1465,8 +1465,106 @@ static qboolean R_OverlayBody( void )
 	return true;
 }
 
+static struct {
+	int mode, wire, additive, alpha;
+	byte base[3], alt[3], edge[3];
+	float time, brightness, density;
+} finishFX;
+
+static void FinishSpectrum(byte *out,float phase)
+{
+	for(int i=0;i<3;++i)out[i]=(byte)(127.5f+127.5f*sinf(phase+i*2.0943951f));
+}
+
+static void FinishSetup(const cl_entity_t *actor)
+{
+	finishFX.mode=finishFX.wire=0;
+	if(!actor || actor!=tr.viewent || !gp_cl || g_nForceFaceFlags ||
+		!gEngfuncs.pfnGetCvarFloat("v4_local_preview"))return;
+#define WEAPON(k) gEngfuncs.pfnGetCvarFloat("v4_" k)
+	finishFX.mode=(int)WEAPON("finish");
+	finishFX.wire=(int)WEAPON("wire");
+	if(!finishFX.mode&&!finishFX.wire)return;
+	finishFX.time=fmod(gp_cl->time*WEAPON("coat_speed")*.02,6.283185307);
+	finishFX.brightness=WEAPON("coat_luma")*.01f;
+	finishFX.density=WEAPON("coat_density");
+	finishFX.additive=WEAPON("wire_glow")!=0;
+	finishFX.alpha=bound(0,WEAPON("wire_alpha"),255);
+	R_OverlayColor("v4_coat_rgb",0x785dff,finishFX.base);
+	R_OverlayColor("v4_coat_alt",0x41eada,finishFX.alt);
+	R_OverlayColor("v4_wire_rgb",0x69fff3,finishFX.edge);
+	if(WEAPON("coat_cycle")){
+		FinishSpectrum(finishFX.base,finishFX.time);
+		FinishSpectrum(finishFX.alt,finishFX.time+2);
+	}
+	if(WEAPON("wire_cycle"))FinishSpectrum(finishFX.edge,finishFX.time+1);
+#undef WEAPON
+}
+
+static int FinishActive(void)
+{
+	return (finishFX.mode||finishFX.wire) && !(g_nFaceFlags&(STUDIO_NF_MASKED|STUDIO_NF_ADDITIVE|STUDIO_NF_CHROME));
+}
+
+static void FinishColor(short *cmd,vec3_t *normals,byte *out)
+{
+	const float *light=g_studio.lightvalues[cmd[1]],*normal=normals[cmd[1]];
+	float luminance=bound(0,(light[0]+light[1]+light[2])/3,1);
+	float shade=.36f+.64f*luminance,mix=0;
+	float z=g_studio.verts[cmd[0]][2]-RI.currententity->origin[2];
+	float phase=z*finishFX.density*.12f+finishFX.time;
+	float nz=fabsf(normal[2]);
+	byte prism[3];
+	switch(finishFX.mode){
+	case 2: shade=1;break;
+	case 4: mix=normal[2]>0;break;
+	case 5: mix=bound(0,.5f+z*.06f,1);break;
+	case 6: mix=.5f+.5f*sinf(finishFX.time);break;
+	case 7: mix=sinf(phase)>0;break;
+	case 8: mix=powf(nz,6);shade=.4f+.6f*nz;break;
+	case 9: mix=luminance;shade=1;break;
+	case 10: FinishSpectrum(prism,phase);break;
+	case 11: mix=powf(.5f+.5f*cosf(phase),8);shade=.7f+mix*.3f;break;
+	}
+	for(int i=0;i<3;i++){
+		float channel=finishFX.mode==10?prism[i]:finishFX.base[i]*(1-mix)+finishFX.alt[i]*mix;
+		out[i]=(byte)bound(0,channel*shade*finishFX.brightness,255);
+	}
+	out[3]=(byte)(tr.blend*255);
+}
+
+// Emit actual strip/fan edges. GLES does not require polygon mode.
+static void FinishEdges(const short *cmd)
+{
+	GL_Bind(XASH_TEXTURE0,tr.whiteTexture);
+	pglEnable(GL_BLEND);
+	pglBlendFunc(GL_SRC_ALPHA,finishFX.additive?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);
+	pglDepthMask(GL_FALSE);
+	pglColor4ub(finishFX.edge[0],finishFX.edge[1],finishFX.edge[2],finishFX.alpha);
+	pglBegin(GL_LINES);
+	while(*cmd){
+		int count=*cmd++,fan=count<0;
+		if(fan)count=-count;
+		for(int i=1;i<count;i++){
+			pglVertex3fv(g_studio.verts[cmd[4*(i-1)]]);
+			pglVertex3fv(g_studio.verts[cmd[4*i]]);
+			if(i>=2){
+				pglVertex3fv(g_studio.verts[cmd[fan?0:4*(i-2)]]);
+				pglVertex3fv(g_studio.verts[cmd[4*i]]);
+			}
+		}
+		cmd+=4*count;
+	}
+	pglEnd();
+	pglColor4f(1,1,1,1);
+	pglDepthMask(GL_TRUE);
+	pglBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+	pglDisable(GL_BLEND);
+}
+
 static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *color )
 {
+	if(finishFX.mode && FinishActive()){FinishColor(ptricmds,pstudionorms,color);return;}
 	if( overlayFlatBody )
 	{
 		float brightness = 1.0f;
@@ -2120,6 +2218,7 @@ static void R_StudioDrawPoints( void )
 	R_StudioCapturePlayerBones();
 	// Apply local cosmetics to world player meshes, never to view models or HUD previews.
 	const cl_entity_t *actor = RI.currententity;
+	FinishSetup(actor);
 	const qboolean playerMesh = actor && actor != tr.viewent && actor->player && gp_cl &&
 		actor->index > 0 && actor->index <= gp_cl->maxclients && !R_ObserverOnly( actor ) &&
 		!FBitSet( actor->curstate.effects, EF_NODRAW ) && FBitSet( RI.rvp.flags, RF_DRAW_WORLD ) &&
@@ -2326,10 +2425,12 @@ static void R_StudioDrawPoints( void )
 		}
 
 		overlayFlatBody = flatBody && !(g_nFaceFlags & (STUDIO_NF_MASKED|STUDIO_NF_ADDITIVE|STUDIO_NF_CHROME));
-		if(overlayFlatBody) GL_Bind(XASH_TEXTURE0,tr.whiteTexture);
+		if(overlayFlatBody || (FinishActive() && finishFX.mode>=2)) GL_Bind(XASH_TEXTURE0,tr.whiteTexture);
 		else R_StudioSetupSkin( m_pStudioHeader, pskinref[pmesh->skinref] );
 
-		R_StudioSubmitMesh( ptricmds, pstudionorms, s, t, shellscale, 0 );
+		int wire = FinishActive() && g_studio.rendermode==kRenderNormal ? finishFX.wire : 0;
+		if(wire!=2)R_StudioSubmitMesh( ptricmds, pstudionorms, s, t, shellscale, 0 );
+		if(wire)FinishEdges(ptricmds);
 		overlayFlatBody = false;
 
 		if( FBitSet( g_nFaceFlags, STUDIO_NF_MASKED ))

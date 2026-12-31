@@ -967,6 +967,52 @@ static void R_DrawEntitiesOnList( void )
 	GL_CheckForErrors();
 }
 
+static void V4_WorldColor(void)
+{
+#define MAPFX(k) gEngfuncs.pfnGetCvarFloat("v4_map_" k)
+	if(!MAPFX("tint") || !gp_cl || !FBitSet(RI.rvp.flags, RF_DRAW_WORLD) ||
+		FBitSet(RI.rvp.flags, RF_DRAW_CUBEMAP|RF_ONLY_CLIENTDRAW))return;
+	float a=bound(0,MAPFX("strength")*.01f,.9f);
+	if(a<=0)return;
+	int mode=MAPFX("blend"),rgb=MAPFX("rgb");
+	float c[3],phase=fmod(gp_cl->time*MAPFX("speed")*.01,6.283185307);
+	int cycle=MAPFX("cycle");
+	for(int i=0;i<3;i++){
+		c[i]=cycle?.5f+.5f*sinf(phase+2.0943951f*i):((rgb>>(16-8*i))&255)/255.f;
+		if(mode==1)c[i]=1-a+a*c[i];
+	}
+	GLenum cull=glState.faceCull;
+	GLboolean fog=pglIsEnabled(GL_FOG),depth=pglIsEnabled(GL_DEPTH_TEST),alpha=pglIsEnabled(GL_ALPHA_TEST);
+	GLboolean blend=pglIsEnabled(GL_BLEND),writes;
+	GLint src=GL_SRC_ALPHA,dst=GL_ONE_MINUS_SRC_ALPHA;
+	pglGetBooleanv(GL_DEPTH_WRITEMASK,&writes);
+	pglGetIntegerv(0x80C9 /* GL_BLEND_SRC_RGB */,&src);pglGetIntegerv(0x80C8 /* GL_BLEND_DST_RGB */,&dst);
+	pglMatrixMode(GL_PROJECTION);pglLoadIdentity();
+	pglMatrixMode(GL_MODELVIEW);pglLoadIdentity();
+	GL_Cull(0);
+	GL_Bind(XASH_TEXTURE0,tr.whiteTexture);
+	pglTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+	pglDisable(GL_FOG);pglDisable(GL_ALPHA_TEST);pglDisable(GL_DEPTH_TEST);
+	pglDepthMask(GL_FALSE);pglEnable(GL_BLEND);
+	pglBlendFunc(mode==1?GL_DST_COLOR:GL_SRC_ALPHA,mode==1?GL_ZERO:mode==2?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);
+	pglColor4f(c[0],c[1],c[2],a);
+	pglBegin(GL_TRIANGLE_STRIP);
+	pglVertex3f(-1,-1,0);pglVertex3f(1,-1,0);
+	pglVertex3f(-1,1,0);pglVertex3f(1,1,0);
+	pglEnd();
+	pglColor4f(1,1,1,1);
+	pglBlendFunc(src,dst);
+	pglTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_REPLACE);
+	if(!blend)pglDisable(GL_BLEND);
+	if(fog)pglEnable(GL_FOG);
+	if(alpha)pglEnable(GL_ALPHA_TEST);
+	if(depth)pglEnable(GL_DEPTH_TEST);
+	pglDepthMask(writes);GL_Cull(cull);
+	pglMatrixMode(GL_PROJECTION);GL_LoadMatrix(RI.projectionMatrix);
+	pglMatrixMode(GL_MODELVIEW);GL_LoadMatrix(RI.worldviewMatrix);
+#undef MAPFX
+}
+
 /*
 ================
 R_RenderScene
@@ -1039,6 +1085,7 @@ void R_RenderScene( void )
 		pglFogfv( GL_FOG_COLOR, oldColor );
 	}
 	R_CheckFog();
+	V4_WorldColor();
 
 	gEngfuncs.CL_ExtraUpdate ();	// don't let sound get messed up if going slow
 
