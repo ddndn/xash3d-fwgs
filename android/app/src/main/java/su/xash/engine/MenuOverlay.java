@@ -2,9 +2,7 @@ package su.xash.engine;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.Rect;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -17,10 +15,8 @@ import android.view.ViewConfiguration;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Base64;
 import android.util.Log;
 import android.view.MotionEvent;
-import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -68,9 +64,7 @@ final class MenuOverlay {
     private volatile boolean opened;
     private boolean playing, refresh = true;
     private volatile boolean destroyed, ready;
-    private volatile int preview;
-    private int action, failures, generation;
-    private final Runnable nextCapture = this::capture;
+    private int action;
     private String lastDisplay = "";
     // Eight RGB24 palette entries followed by 64 UTF-8 bytes.
     private final int[] playerLabel = new int[8 + 64];
@@ -78,8 +72,7 @@ final class MenuOverlay {
     private int lastPreviewTeam;
     private int lastAccent;
     private float downX, downY, startX, startY;
-    private boolean dragged, copying;
-    private Bitmap frame;
+    private boolean dragged;
 
     private int dp(int value) {
         return Math.round(activity.getResources().getDisplayMetrics().density * value);
@@ -530,7 +523,6 @@ final class MenuOverlay {
         if (!OnlineLicense.unlocked || destroyed || opening || opened || !ready || !root.isAttachedToWindow()) return;
         final int request = ++ticket;
         opening = true;
-        stopCapture();
         launcher.dismiss(); hideShortcuts();
         // Keep the initial WebView load attached to the activity. Move it just once.
         if (panel.getParent() == root) {
@@ -597,18 +589,15 @@ final class MenuOverlay {
         ticket++;
         releaseKeyboard();
         opening = opened = false;
-        stopCapture();
-        preview=(playing && mode==2)?2:0;
         panel.setVisibility(View.INVISIBLE);
         menuWindow.dismiss();
-        button.setContentDescription(preview==2 ? "Return to menu" : "Open menu");
+        button.setContentDescription("Open menu");
         layoutLauncher();
         surface.requestFocus();
     }
 
     synchronized boolean back() {
         if(opened || opening) { hidePanel(0); return true; }
-        if(preview==2) { showPanel(); return true; }
         return false;
     }
 
@@ -746,24 +735,6 @@ final class MenuOverlay {
             }
         }
         @JavascriptInterface public void close(int mode) { ui.post(() -> hidePanel(mode)); }
-        @JavascriptInterface public void live(boolean on) {
-            ui.post(() -> {
-                synchronized(MenuOverlay.this) {
-                    if(!opened || destroyed) return;
-                    if(!on || !playing || Build.VERSION.SDK_INT<26) { stopCapture(); return; }
-                    if(preview==1) return;
-                    stopCapture();
-                    preview=1;
-                    // Allow the engine to enter third person before the first frame.
-                    ui.postDelayed(nextCapture,180);
-                }
-            });
-        }
-    }
-
-    private void stopCapture() {
-        preview=0; failures=0; generation++;
-        ui.removeCallbacks(nextCapture);
     }
 
     private void send(String js) {
@@ -815,10 +786,6 @@ final class MenuOverlay {
         if(playing!=active || id!=lastId || !shown.equals(lastDisplay) || keyResult!=0) refresh=true;
         lastDisplay = shown;
         playing=active; lastId=id;
-        if(!active && preview!=0) {
-            if(preview==2) ui.post(() -> hidePanel(0));
-            preview=0;
-        }
         for(int k=0;k<n;k++) {
             if(edits[k]>=0) values[k]=edits[k];
             edits[k]=-1;
@@ -841,7 +808,7 @@ final class MenuOverlay {
             lastAccent=color;
             ui.post(() -> { button.accent=color; button.invalidate(); });
         }
-        values[n]=opened?1:0; values[n+1]=preview==0?0:1; values[n+2]=action;
+        values[n]=opened?1:0; values[n+1]=0; values[n+2]=action;
         if(opened && refresh && action==0) {
             refresh=false;
             String snapshot=Arrays.toString(Arrays.copyOf(values,n));
@@ -853,46 +820,9 @@ final class MenuOverlay {
         return values;
     }
 
-    // Copy only the SDL surface. The menu and Android's other windows are never captured.
-    private void capture() {
-        if(Build.VERSION.SDK_INT<26 || destroyed || !opened || preview!=1 || copying) return;
-        if(!surface.getHolder().getSurface().isValid()) { retryCapture(); return; }
-        Rect bounds=surface.getHolder().getSurfaceFrame();
-        int h=bounds.height(),w=bounds.width(),half=Math.min(w/2,h/3);
-        if(half<1) { retryCapture(); return; }
-        if(frame==null) frame=Bitmap.createBitmap(300,450,Bitmap.Config.ARGB_8888);
-        copying=true;
-        final int request=generation;
-        try {
-            PixelCopy.request(surface,new Rect(w/2-half,0,w/2+half,h),frame,status -> {
-                copying=false;
-                if(destroyed || !opened || preview!=1) return;
-                if(request!=generation) { ui.removeCallbacks(nextCapture); ui.postDelayed(nextCapture,180); return; }
-                if(status==PixelCopy.SUCCESS) {
-                    failures=0;
-                    ByteArrayOutputStream out=new ByteArrayOutputStream();
-                    frame.compress(Bitmap.CompressFormat.JPEG,78,out);
-                    send("paint('"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP)+"')");
-                } else { retryCapture(); return; }
-                ui.postDelayed(nextCapture,166);
-            },ui);
-        } catch(IllegalArgumentException ex) {
-            copying=false;
-            retryCapture();
-        }
-    }
-
-    private void retryCapture() {
-        if(++failures>=6) {
-            stopCapture();
-            send("previewFailed()");
-        } else ui.postDelayed(nextCapture,300);
-    }
-
     void destroy() {
         releaseKeyboard();
         destroyed=true;
-        stopCapture();
         menuWindow.dismiss();
         launcher.dismiss(); hideShortcuts();
         ui.removeCallbacksAndMessages(null);

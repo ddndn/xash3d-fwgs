@@ -430,8 +430,7 @@ void Cheat_AndroidFrame( void )
 	overlayAvailable = Android_MenuExchange(data,ARRAYSIZE(data),id,active) != 0;
 	menuKeyResult = KEY_IDLE;
 	overlayOpen = overlayAvailable && data[N] == 1;
-	int preview = overlayAvailable && active && data[N+1] == 1;
-	if( z0h1xx3d_preview.value != preview ) Cvar_SetValue("z0h1xx3d_preview",preview);
+	if( z0h1xx3d_preview.value ) Cvar_SetValue("z0h1xx3d_preview",0);
 	if(!overlayAvailable) return;
 	for(int i=0;i<N;i++) {
 		if(!map[i].var) continue;
@@ -2960,14 +2959,16 @@ static void Cheat_DrawBadge( float x, float cy, const char *text, qboolean bold,
 	if( !text || !text[0] ) return;
 
 	tw = Menu_TextWidth( text, bold, size );
-	pad_x = 6.5f * ui_s;
+	pad_x = 5.0f * ui_s;
 	bw = tw + pad_x * 2.0f;
-	bh = size + 7.5f * ui_s;
+	bh = size + 6.0f * ui_s;
 	rad = Q_min( 4.5f * ui_s, bh * 0.42f );
 
 	if( align == 1 ) bx = x - bw * 0.5f;
 	else if( align == 2 ) bx = x - bw;
 	else bx = x;
+	bx = bound( 1.0f, bx, Q_max(1.0f,refState.width-bw-1.0f) );
+	if(cy < bh*0.5f || cy+bh*0.5f > refState.height) return;
 	by = cy - bh * 0.5f;
 
 	Menu_RoundRect( bx, by + 1.4f * ui_s, bw, bh, rad, 0, 0, 0, 95 );
@@ -3035,7 +3036,15 @@ static void FxPath(float x,float y,float X,float Y,int mode,float width,int rgb,
 		SEG(x-a,y+b,X-a,Y+b);SEG(x+a,y-b,X+a,Y-b);return;
 	}
 	if(mode==10||mode==11){
-		float m=mode==10?(y+Y)*0.5f:Y;
+		if(Q_min(fabsf(dx),fabsf(dy))<2){
+            float off=bound(6.0f,d*.23f,18.0f),q=mode==10?.25f:0;
+            float ax=x+dx*q,ay=y+dy*q,bx=X-dx*q,by=Y-dy*q;
+            if(q>0){SEG(x,y,ax,ay);SEG(bx,by,X,Y);}
+            SEG(ax,ay,ax-v*off,ay+u*off);
+            SEG(ax-v*off,ay+u*off,bx-v*off,by+u*off);
+            SEG(bx-v*off,by+u*off,bx,by);return;
+        }
+        float m=mode==10?(y+Y)*0.5f:Y;
 		SEG(x,y,x,m);SEG(x,m,X,m);SEG(X,m,X,Y);return;
 	}
 	if(mode==14){
@@ -3217,14 +3226,7 @@ static void Cheat_DrawWorld( void )
 			if( CL_IsPlayerSlotActive(i) ) counts[0]++;
 			if( !live[i] || !z0h1xx3d_skeleton.value ) continue;
 		}
-		// The local camera preview must include the player's own model.
-        const int previewSelf = z0h1xx3d_preview.value && i==cl.playernum+1;
-        cl_entity_t *e;
-        if(previewSelf && !clientOverlay){
-            team=Cheat_DisplayTeam(i);
-            e=CL_GetEntityByIndex(i);
-            if(!e || !e->model || (team!=1 && team!=2)) continue;
-        }else e = clientOverlay ? CL_GetEntityByIndex(i) : Cheat_VisualPlayer( i, counts, &team );
+		cl_entity_t *e = clientOverlay ? CL_GetEntityByIndex(i) : Cheat_VisualPlayer( i, counts, &team );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
 		vec3_t distance_vec;
 		float distance_m;
@@ -3234,7 +3236,7 @@ static void Cheat_DrawWorld( void )
 		// GoldSrc world units are inches; the UI range is expressed in meters.
 		VectorSubtract( e->origin, eye, distance_vec );
 		distance_m = VectorLength( distance_vec ) * 0.0254f;
-		if( !previewSelf && !clientOverlay && max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
+		if( !clientOverlay && max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
 
 		if( z0h1xx3d_skeleton.value )
 		{
@@ -3269,7 +3271,7 @@ static void Cheat_DrawWorld( void )
 		counts[8]--; counts[9]++;
 		if( !custom && csDrawHUDBoxes ) continue;
 		int rgb = ESP_Packed(team==2 ? z0h1xx3d_esp_color_ct.value : z0h1xx3d_esp_color_t.value);
-		if( !previewSelf && z0h1xx3d_esp_visible_override.value ) {
+		if( z0h1xx3d_esp_visible_override.value ) {
 			if( !Cheat_AimPoint( i, 0, head ))
 				VectorCopy( e->origin, head );
 			if( Cheat_Visible( eye, head ) || Cheat_Visible( eye, e->origin ) )
@@ -3300,7 +3302,7 @@ static void Cheat_DrawWorld( void )
 		if(z0h1xx3d_esp_box.value) Cheat_DrawCornerBox( px, py, pw, ph, ui_s, r, g, b );
 
 				}
-		// Weapon badge above the box
+		// Stack equipment below the distance label.
 		if( z0h1xx3d_esp_tags.value )
 		{
 			model_t *wm = CL_ModelHandle( e->curstate.weaponmodel );
@@ -3312,29 +3314,38 @@ static void Cheat_DrawWorld( void )
 				label = !Q_strncmp( gun, "p_", 2 ) ? gun + 2 : gun;
 				for( char *c = label; *c; c++ )
 					if( *c >= 'a' && *c <= 'z' ) *c -= 32;
-				Cheat_DrawBadge( pcx, py - gap_v, label, true, 10.5f * ui_s, ui_s, 1,
+				Cheat_DrawBadge( pcx, py + ph + gap_v + (z0h1xx3d_esp_distance.value ? 22.0f * ui_s : 0), label, true, 10.5f * ui_s, ui_s, 1,
 					18, 20, 26, 205, r, g, b, 185, ESP_COLOR(weapon), 0, 0, 0, 0 );
 			}
 		}
 
-		// Name badge below the box
-		if( z0h1xx3d_esp_names.value )
-		{
-			Cheat_DrawBadge( pcx, py + ph + gap_v + 2.0f * ui_s, cl.players[i - 1].name[0] ? cl.players[i - 1].name : va("Player %d",i), false, 11.2f * ui_s, ui_s, 1,
-				18, 20, 26, 205, 255, 255, 255, 55, ESP_COLOR(name), r, g, b, 235 );
-		}
+		// Keep type readable independent of projected model height.
+        const float labelSize=Q_max(12.0f,12.0f*ui_s);
+        if( z0h1xx3d_esp_names.value ) {
+            char caption[64];
+            const unsigned char *p=(const unsigned char*)cl.players[i-1].name;
+            size_t pos=0;
+            while(*p && pos+4<sizeof(caption)){
+                if(p[0]=='^' && p[1]>='0' && p[1]<='9'){p+=2; continue;}
+                if(*p>=MENU_FONT_FIRST && *p<MENU_FONT_FIRST+MENU_FONT_COUNT) caption[pos++]=*p;
+                ++p;
+            }
+            caption[pos]=0;
+            const float limit=labelSize*(ph<90*ui_s?7.5f:13.5f);
+            if(Menu_TextWidth(caption,true,labelSize)>limit){
+                const float dots=Menu_TextWidth("...",true,labelSize);
+                while(pos && Menu_TextWidth(caption,true,labelSize)+dots>limit) caption[--pos]=0;
+                memcpy(caption+pos,"...",4);
+            }
+            Cheat_DrawBadge(pcx,py-gap_v,pos?caption:va("Player %d",i),true,labelSize,ui_s,1,
+                8,11,19,228,255,255,255,46,ESP_COLOR(name),0,0,0,0);
+        }
+        if( z0h1xx3d_esp_distance.value ) {
+            Cheat_DrawBadge(pcx,py+ph+gap_v,va("%d m",(int)(distance_m+0.5f)),true,labelSize,ui_s,1,
+                8,11,19,228,255,255,255,46,ESP_COLOR(distance),0,0,0,0);
+        }
 
-		// Distance badge on the left
-		if( z0h1xx3d_esp_distance.value )
-		{
-			vec3_t d;
-			VectorSubtract( e->origin, eye, d );
-			Cheat_DrawBadge( px - gap_h, pcy, va( "%dm", (int)( VectorLength( d ) * 0.0254f )),
-				true, 10.0f * ui_s, ui_s, 2,
-				18, 22, 30, 195, 165, 210, 255, 140, ESP_COLOR(distance), 0, 0, 0, 0 );
-		}
-
-		// C4 or VIP badge on the right
+        // C4 or VIP badge on the right
 		if( z0h1xx3d_esp_tags.value )
 		{
 			if( !Q_stricmp( cl.players[i - 1].model, "vip" ))
