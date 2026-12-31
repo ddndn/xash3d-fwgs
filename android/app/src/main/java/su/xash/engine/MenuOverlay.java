@@ -197,36 +197,121 @@ final class MenuOverlay {
     private final java.util.ArrayList<Shortcut> shortcuts = new java.util.ArrayList<>();
     private volatile long activeBits;
     private volatile long watchBits;
+    private volatile int quickMenuSize=100;
+    // Numeric floating shortcuts are for appearance and interface settings.
+    private static boolean isAppearanceSlider(String key) {
+        switch(key) {
+            case "size": case "hud_scale": case "menu_opacity": case "rainbow_speed":
+            case "cross_length": case "cross_gap": case "cross_width": case "cross_alpha":
+            case "ret_angle": case "ret_spin": case "ret_radius": case "ret_dot":
+            case "ret_edge": case "ret_x": case "ret_y": case "ret_pulse":
+            case "vm_fov": case "vm_x": case "vm_y": case "vm_z":
+            case "coat_luma": case "coat_speed": case "coat_density": case "wire_alpha":
+                return true;
+            default: return false;
+        }
+    }
     private final class Shortcut {
         final String key, label, icon;
-        final int index;
+        final int index, min, max;
+        final boolean slider;
+        final String unit;
         final android.widget.TextView face;
+        final android.widget.TextView minus, plus;
         final PopupWindow popup;
-        final int size=dp(43);
+        final int size=dp(43), width;
+        int value;
         float x,y,startX,startY,downX,downY;
         boolean moved,on;
-        Shortcut(org.json.JSONObject item,int slot) throws org.json.JSONException {
+        Shortcut(org.json.JSONObject item,int slot,int columnWidth) throws org.json.JSONException {
             key=item.getString("k");
             index=item.getInt("i");
             label=item.getString("l");
             icon=item.getString("icon");
+            slider=item.optBoolean("slider",false);
+            min=item.optInt("min",0);
+            max=item.optInt("max",1);
+            unit=item.optString("u","");
+            width=slider?dp(176):size;
             face=new android.widget.TextView(activity);
             face.setGravity(Gravity.CENTER);
             face.setText(icon);
             face.setTextSize(icon.length()>2?11:16);
             face.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            face.setOnClickListener(v->toggle());
+            face.setOnClickListener(v->{if(!slider)toggle();});
             face.setOnTouchListener((v,e)->dragShortcut(e));
-            popup=new PopupWindow(face,size,size,false);
+            View content=face;
+            if(slider){
+                android.widget.LinearLayout group=new android.widget.LinearLayout(activity);
+                group.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                group.setGravity(Gravity.CENTER_VERTICAL);
+                minus=stepButton("−",-1);
+                plus=stepButton("+",1);
+                group.addView(minus,new android.widget.LinearLayout.LayoutParams(dp(39),size));
+                group.addView(face,new android.widget.LinearLayout.LayoutParams(0,size,1));
+                group.addView(plus,new android.widget.LinearLayout.LayoutParams(dp(39),size));
+                face.setTextSize(11);
+                face.setMaxLines(2);
+                face.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                content=group;
+            }else{minus=null;plus=null;}
+            popup=new PopupWindow(content,width,size,false);
             popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             popup.setAnimationStyle(0);
             popup.setSplitTouchEnabled(true);
             int rows=Math.max(1,(spanY+diameter)/(size+dp(4)));
-            x=prefs.getFloat("quick.x."+key,clamp(.8f-(slot/rows)*(size+dp(4))/(float)Math.max(1,spanX)));
-            y=prefs.getFloat("quick.y."+key,clamp((slot%rows)*(size+dp(4))/(float)Math.max(1,spanY)));
+            int defaultX=Math.max(0,xSpan()-dp(10)-(slot/rows)*(columnWidth+dp(4)));
+            x=prefs.getFloat("quick.x."+key,clamp(defaultX/(float)Math.max(1,xSpan())));
+            y=prefs.getFloat("quick.y."+key,clamp((slot%rows)*(size+dp(4))/(float)Math.max(1,ySpan())));
+            update();
+        }
+        int xSpan(){return Math.max(0,spanX+diameter-width);}
+        int ySpan(){return Math.max(0,spanY+diameter-size);}
+        android.widget.TextView stepButton(String sign,int direction){
+            android.widget.TextView b=new android.widget.TextView(activity);
+            b.setGravity(Gravity.CENTER);
+            b.setText(sign);b.setTextSize(20);
+            b.setTextColor(Color.WHITE);
+            b.setContentDescription((direction<0?"Decrease ":"Increase ")+label);
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xe015171e);bg.setCornerRadius(dp(12));bg.setStroke(dp(1),0x996f7584);
+            b.setBackground(bg);b.setOnClickListener(v->step(direction));
+            return b;
+        }
+        int readSlider(){
+            if(key.equals("size"))return quickMenuSize;
+            try{return new org.json.JSONObject(GraphicsSettings.panelState(activity)).optInt(key,min);}
+            catch(org.json.JSONException ignored){return value;}
+        }
+        void step(int direction){
+            if(!slider||!OnlineLicense.unlocked||opened||opening||destroyed)return;
+            int next;
+            if(key.equals("size")){
+                synchronized(MenuOverlay.this){
+                    next=Math.max(min,Math.min(max,quickMenuSize+direction));
+                    if(next==quickMenuSize)return;
+                    edits[36]=next;quickMenuSize=next;
+                }
+            }else{
+                int previous=readSlider();
+                next=Math.max(min,Math.min(max,previous+direction));
+                if(next==previous)return;
+                if(!GraphicsSettings.applyPanel(activity,"{\""+key+"\":"+next+"}"))return;
+            }
             update();
         }
         void update(){
+            if(slider){
+                value=Math.max(min,Math.min(max,readSlider()));
+                face.setText(label+"\n"+value+unit);
+                face.setContentDescription(label+" "+value+unit+". Drag to move.");
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+                bg.setColor(0xe015171e);bg.setCornerRadius(dp(10));bg.setStroke(dp(1),0xeeff304d);
+                face.setBackground(bg);face.setTextColor(Color.WHITE);
+                minus.setEnabled(value>min);minus.setAlpha(value>min?1f:.4f);
+                plus.setEnabled(value<max);plus.setAlpha(value<max?1f:.4f);
+                return;
+            }
             if(index>=0)on=(activeBits&(1L<<index))!=0;
             else try{on=new org.json.JSONObject(GraphicsSettings.panelState(activity)).optInt(key)!=0;}
                  catch(org.json.JSONException ignored){on=false;}
@@ -251,7 +336,7 @@ final class MenuOverlay {
             update();
         }
         void place(){
-            int px=left+Math.round(x*spanX),py=top+Math.round(y*spanY);
+            int px=left+Math.round(clamp(x)*xSpan()),py=top+Math.round(clamp(y)*ySpan());
             if(popup.isShowing())popup.update(px,py,-1,-1);
             else popup.showAtLocation(root,Gravity.LEFT|Gravity.TOP,px,py);
         }
@@ -262,7 +347,7 @@ final class MenuOverlay {
                 startX=x;startY=y;downX=e.getRawX();downY=e.getRawY();moved=false;break;
             case MotionEvent.ACTION_MOVE:
                 if(Math.hypot(dx,dy)>slop)moved=true;
-                if(moved){x=clamp(startX+dx/Math.max(1,spanX));y=clamp(startY+dy/Math.max(1,spanY));place();}
+                if(moved){x=clamp(startX+dx/Math.max(1,xSpan()));y=clamp(startY+dy/Math.max(1,ySpan()));place();}
                 break;
             case MotionEvent.ACTION_UP:
                 if(moved)prefs.edit().putFloat("quick.x."+key,x).putFloat("quick.y."+key,y).apply();
@@ -281,11 +366,21 @@ final class MenuOverlay {
             hideShortcuts();shortcuts.clear();long bits=0;
             try{
                 org.json.JSONArray data=new org.json.JSONArray(pins);
+                int columnWidth=dp(43);
+                for(int i=0;i<data.length();i++){
+                    if(data.getJSONObject(i).optBoolean("slider",false)){columnWidth=dp(176);break;}
+                }
                 for(int i=0;i<data.length();i++){
                     org.json.JSONObject item=data.getJSONObject(i);
                     int index=item.getInt("i");
-                    if(index < -1 || index>=edits.length || !item.getString("k").matches("[a-z_]{1,32}"))continue;
-                    shortcuts.add(new Shortcut(item,i));
+                    String key=item.getString("k");
+                    if(index < -1 || index>=edits.length || !key.matches("[a-z_]{1,32}"))continue;
+                    if(item.optBoolean("slider",false)){
+                        if(!isAppearanceSlider(key)||index!=(key.equals("size")?36:-1))continue;
+                        if(item.optInt("min")>=item.optInt("max"))continue;
+                    }
+                    if(index==9)continue;
+                    shortcuts.add(new Shortcut(item,i,columnWidth));
                     if(index>=0)bits|=1L<<index;
                 }
             }catch(org.json.JSONException ignored){}
@@ -659,7 +754,10 @@ final class MenuOverlay {
         }
         long bits=0;
         for(int i=0;i<n;i++)if(values[i]!=0)bits|=1L<<i;
-        boolean changedPins=((activeBits^bits)&watchBits)!=0;
+        int menuSize=Math.round(values[36]);
+        boolean sizeChanged=quickMenuSize!=menuSize;
+        quickMenuSize=menuSize;
+        boolean changedPins=((activeBits^bits)&watchBits)!=0||sizeChanged;
         activeBits=bits;
         if(changedPins&&!opened)ui.post(()->{
             if(!destroyed)for(Shortcut s:shortcuts)if(s.index>=0)s.update();

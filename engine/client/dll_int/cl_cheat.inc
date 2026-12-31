@@ -61,7 +61,7 @@ static CVAR_DEFINE_AUTO( z0h1xx3d_fov_circle, "1", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_aim, "0", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_fov, "30", FCVAR_ARCHIVE, "" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_bone, "0", FCVAR_ARCHIVE, "0 head through 4 pelvis, or 32 plus a selection mask" );
-static CVAR_DEFINE_AUTO( z0h1xx3d_silent_rage, "0", FCVAR_ARCHIVE, "silent aim rage mode" );
+
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_visible, "1", FCVAR_ARCHIVE, "require a clear line of sight" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_aim_target, "0", FCVAR_ARCHIVE, "0 enemies, 1 teammates, 2 everyone" );
 static CVAR_DEFINE_AUTO( z0h1xx3d_silent_visible, "1", FCVAR_ARCHIVE, "silent aim requires a clear line of sight" );
@@ -192,7 +192,7 @@ static void Cheat_Register( void )
 	Cvar_RegisterVariable( &z0h1xx3d_silent_aim );
 	Cvar_RegisterVariable( &z0h1xx3d_silent_fov );
 	Cvar_RegisterVariable( &z0h1xx3d_silent_bone );
-	Cvar_RegisterVariable( &z0h1xx3d_silent_rage );
+
 	Cvar_RegisterVariable( &z0h1xx3d_aim_visible );
 	Cvar_RegisterVariable( &z0h1xx3d_aim_target );
 	Cvar_RegisterVariable( &z0h1xx3d_silent_visible );
@@ -344,7 +344,7 @@ void Cheat_AndroidFrame( void )
 		{ &z0h1xx3d_aim_bone, 1, 31 },
 		{ &z0h1xx3d_silent_aim, 0, 1 },
 		{ &z0h1xx3d_silent_fov, 1, 40 },
-		{ &z0h1xx3d_silent_rage, 0, 1 },
+		{ NULL, 0, 0 }, // Reserved legacy menu slot
 		{ &z0h1xx3d_silent_visible, 0, 1 },
 		{ &z0h1xx3d_silent_target, 0, 2 },
 		{ &z0h1xx3d_silent_bone, 1, 31 },
@@ -415,6 +415,7 @@ void Cheat_AndroidFrame( void )
 		for(int i=0;i<8;i++) id |= ((uint64_t)cls.steamid[i]) << (8*i);
 	for(int i=0;i<N;i++) {
 		const convar_t *v=map[i].var;
+		if(!v) { data[i]=0; continue; }
 		data[i] = Menu_IsPointSetting(v) ? Cheat_PointMask((int)v->value) : v->value;
 	}
 	data[N] = data[N+1] = data[N+2] = 0;
@@ -432,6 +433,7 @@ void Cheat_AndroidFrame( void )
 	if( z0h1xx3d_preview.value != preview ) Cvar_SetValue("z0h1xx3d_preview",preview);
 	if(!overlayAvailable) return;
 	for(int i=0;i<N;i++) {
+		if(!map[i].var) continue;
 		if(!(data[i]>=map[i].min && data[i]<=map[i].max)) continue;
 		float value=data[i];
 		if(Menu_IsPointSetting(map[i].var)) value=Cheat_PointSetting((int)value);
@@ -2631,7 +2633,7 @@ static void Menu_DrawOpenButton( void )
 static void Cheat_Menu( void )
 {
 	static const char *titles[]={"Aimbot","Silent aim","Movement","Visuals","Misc","Settings"};
-	static const char *tags[]={"aimbot target smooth visible","silent rage target","movement third person jump bunny hop chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings prediction fov"};
+	static const char *tags[]={"aimbot target smooth visible","silent target","movement third person jump bunny hop chams","visuals backtrack trail skeleton dot snap lines nickname esp box distance","misc trigger recoil spread flash smoke steam id","settings prediction fov"};
 	static int search;
 	static char query[14];
 	static double saving;
@@ -2761,7 +2763,7 @@ static void Cheat_Menu( void )
 		PICK(3,"Target",aim_target,targets,3); Menu_Points(376,&z0h1xx3d_aim_bone);
 		BAR(5,"Field of view",aim_fov,1,40,"%"); BAR(6,"Smoothness",aim_smooth,1,20,""); break;
 	case 1:
-		ROW(0,"Enable aimbot",aimbot); ROW(1,"Silent aim",silent_aim); ROW(2,"Rage mode",silent_rage); break;
+		ROW(0,"Enable aimbot",aimbot); ROW(1,"Silent aim",silent_aim); break;
 	case 2: ROW(0,"Bunny hop",bhop); ROW(1,"Third person",thirdperson); ROW(2,"Player chams",chams); ROW(3,"Bounding box",esp_box);break;
 	case 3:
 		if( details == 3 ) {
@@ -3462,14 +3464,14 @@ static void Cheat_ApplyAim( usercmd_t *cmd, int target, float dp, float dy )
 {
 	qboolean firing;
 	qboolean silent;
-	qboolean rage;
+
 
 	if( !cmd ) return;
 	Cheat_Register();
 	if( cls.state != ca_active ) return;
 
 	firing = ( cmd->buttons & IN_ATTACK ) != 0;
-	rage = z0h1xx3d_silent_rage.value != 0.0f;
+
 	silent = z0h1xx3d_silent_aim.value != 0.0f;
 
 	static double duckPhase;
@@ -3496,7 +3498,7 @@ static void Cheat_ApplyAim( usercmd_t *cmd, int target, float dp, float dy )
 		}
 	}
 
-	if( !z0h1xx3d_aimbot.value || (!firing && !(silent ? rage : z0h1xx3d_aim_always.value != 0)) ) return;
+	if( !z0h1xx3d_aimbot.value || (!firing && (silent || !z0h1xx3d_aim_always.value)) ) return;
 	if( !target ) return;
 	if( silent )
 	{
@@ -3544,7 +3546,7 @@ void Cheat_Aim( usercmd_t *cmd )
 	float dp=0,dy=0;
 	int target=0;
 	if(z0h1xx3d_aimbot.value && (enabled || (cmd->buttons & IN_ATTACK) ||
-		(z0h1xx3d_silent_aim.value ? z0h1xx3d_silent_rage.value : z0h1xx3d_aim_always.value)))
+		(!z0h1xx3d_silent_aim.value && z0h1xx3d_aim_always.value)))
 		target=Cheat_GuideTarget(&dp,&dy);
 	int enemy=enabled && target && Cheat_MatchesTeam(Cheat_DisplayTeam(cl.playernum+1),Cheat_DisplayTeam(target),0);
 	int trigger=ready && !enemy && z0h1xx3d_triggerbot.value ? Cheat_TriggerHit(cmd) : 0;
