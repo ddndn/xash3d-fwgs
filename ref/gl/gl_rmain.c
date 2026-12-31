@@ -983,9 +983,10 @@ static void V4_WorldColor(void)
 	}
 	GLenum cull=glState.faceCull;
 	GLboolean fog=pglIsEnabled(GL_FOG),depth=pglIsEnabled(GL_DEPTH_TEST),alpha=pglIsEnabled(GL_ALPHA_TEST);
-	GLboolean blend=pglIsEnabled(GL_BLEND),writes;
+	GLboolean blend=pglIsEnabled(GL_BLEND);
+	GLint writes=GL_TRUE;
 	GLint src=GL_SRC_ALPHA,dst=GL_ONE_MINUS_SRC_ALPHA;
-	pglGetBooleanv(GL_DEPTH_WRITEMASK,&writes);
+	pglGetIntegerv(GL_DEPTH_WRITEMASK,&writes);
 	pglGetIntegerv(0x80C9 /* GL_BLEND_SRC_RGB */,&src);pglGetIntegerv(0x80C8 /* GL_BLEND_DST_RGB */,&dst);
 	pglMatrixMode(GL_PROJECTION);pglLoadIdentity();
 	pglMatrixMode(GL_MODELVIEW);pglLoadIdentity();
@@ -1007,7 +1008,7 @@ static void V4_WorldColor(void)
 	if(fog)pglEnable(GL_FOG);
 	if(alpha)pglEnable(GL_ALPHA_TEST);
 	if(depth)pglEnable(GL_DEPTH_TEST);
-	pglDepthMask(writes);GL_Cull(cull);
+	pglDepthMask(writes ? GL_TRUE : GL_FALSE);GL_Cull(cull);
 	pglMatrixMode(GL_PROJECTION);GL_LoadMatrix(RI.projectionMatrix);
 	pglMatrixMode(GL_MODELVIEW);GL_LoadMatrix(RI.worldviewMatrix);
 #undef MAPFX
