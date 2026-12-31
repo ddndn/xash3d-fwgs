@@ -7,8 +7,8 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
-import android.graphics.Shader;
+import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.ViewConfiguration;
@@ -70,7 +70,31 @@ final class MenuOverlay {
     private final int[] playerLabel = new int[8 + 64];
     private long lastId;
     private int lastPreviewTeam;
-    private int lastAccent;
+    private static final int DEFAULT_ACCENT=0xff6557ff;
+    private static final int TILE=0xf20d0e17;
+    private static final int EDGE=0xff34364b;
+    private static int brighten(int c){
+        return Color.rgb((Color.red(c)*3+510)/5,(Color.green(c)*3+510)/5,(Color.blue(c)*3+510)/5);
+    }
+    private GradientDrawable tile(int color,int border){
+        GradientDrawable shape=new GradientDrawable();
+        shape.setCornerRadius(dp(10));
+        shape.setColor(color);
+        shape.setStroke(dp(1),border);
+        return shape;
+    }
+    private void refreshAccent(){
+        if(destroyed)return;
+        int color=DEFAULT_ACCENT;
+        try{
+            int rgb=new org.json.JSONObject(GraphicsSettings.panelState(activity)).optInt("accent",0x6557ff);
+            if(rgb!=0xf34c64)color=0xff000000|(rgb&0xffffff);
+        }catch(org.json.JSONException ignored){}
+        if(button.accent==color)return;
+        button.accent=color;
+        button.invalidate();
+        for(Shortcut pin:shortcuts)pin.update();
+    }
     private float downX, downY, startX, startY;
     private boolean dragged;
 
@@ -99,6 +123,7 @@ final class MenuOverlay {
         posX = prefs.getFloat("x",0.12f);
         posY = prefs.getFloat("y",0.05f);
         button = new LogoButton(owner);
+        refreshAccent();
         button.setContentDescription("Open menu");
         button.setOnClickListener(v -> showPanel());
         button.setOnTouchListener(this::drag);
@@ -150,9 +175,8 @@ final class MenuOverlay {
     private static final class LogoButton extends View {
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path mark = new Path();
-        private final RadialGradient face = new RadialGradient(19,12,34,
-            0xff302024,0xff101014,Shader.TileMode.CLAMP);
-        private int accent = 0xffff2e43;
+        private final RectF bounds=new RectF(3.5f,3.5f,46.5f,46.5f);
+        private int accent=DEFAULT_ACCENT;
 
         LogoButton(Activity owner) {
             super(owner);
@@ -167,26 +191,18 @@ final class MenuOverlay {
             canvas.save();
             canvas.scale(getWidth()/50f,getHeight()/50f);
             ink.setStyle(Paint.Style.FILL);
-            ink.setColor(0x66000000);
-            canvas.drawCircle(25,26,23.5f,ink);
-            ink.setShader(face);
-            ink.setColor(Color.WHITE);
-            canvas.drawCircle(25,25,22,ink);
-            ink.setShader(null);
+            ink.setColor(isPressed()?0xff212336:TILE);
+            canvas.drawRoundRect(bounds,10,10,ink);
             ink.setStyle(Paint.Style.STROKE);
-            ink.setStrokeWidth(1.2f);
-            ink.setColor(accent);
-            ink.setAlpha(isPressed()?255:150);
-            canvas.drawCircle(25,25,21.6f,ink);
-            ink.setColor(0x21ffffff);
-            ink.setStrokeWidth(0.65f);
-            canvas.drawCircle(25,25,19.6f,ink);
+            ink.setStrokeWidth(1f);
+            ink.setColor(EDGE);
+            canvas.drawRoundRect(bounds,10,10,ink);
             canvas.translate(25,25);
             float scale=isPressed()?1.04f:1.18f;
             canvas.scale(scale,scale);
             canvas.translate(-12,-12);
-            ink.setColor(accent);
-            ink.setStrokeWidth(3);
+            ink.setColor(brighten(accent));
+            ink.setStrokeWidth(2.4f);
             canvas.drawPath(mark,ink);
             canvas.restore();
         }
@@ -288,7 +304,7 @@ final class MenuOverlay {
             min=item.optInt("min",0);
             max=item.optInt("max",1);
             unit=item.optString("u","");
-            width=slider?dp(204):size;
+            width=slider?dp(184):size;
             face=new android.widget.TextView(activity);
             face.setGravity(Gravity.CENTER);
             face.setText(icon);
@@ -302,12 +318,14 @@ final class MenuOverlay {
                 android.widget.LinearLayout group=new android.widget.LinearLayout(activity);
                 group.setOrientation(android.widget.LinearLayout.HORIZONTAL);
                 group.setGravity(Gravity.CENTER_VERTICAL);
+                group.setBackground(tile(TILE,EDGE));
+                group.setPadding(0,0,0,0);
                 minus=stepButton("−",-1);
                 plus=stepButton("+",1);
                 group.addView(minus,new android.widget.LinearLayout.LayoutParams(dp(39),size));
                 group.addView(face,new android.widget.LinearLayout.LayoutParams(0,size,1));
                 group.addView(plus,new android.widget.LinearLayout.LayoutParams(dp(39),size));
-                face.setTextSize(12);
+                face.setTextSize(13);
                 face.setMaxLines(2);
                 face.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 content=group;
@@ -327,12 +345,15 @@ final class MenuOverlay {
         android.widget.TextView stepButton(String sign,int direction){
             android.widget.TextView b=new android.widget.TextView(activity);
             b.setGravity(Gravity.CENTER);
-            b.setTypeface(shortcutFont);b.setText(sign);b.setTextSize(20);
+            b.setTypeface(shortcutFont);b.setText(sign);b.setTextSize(21);
             b.setTextColor(Color.WHITE);
             b.setContentDescription((direction<0?"Decrease ":"Increase ")+label);
-            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-            bg.setColor(0xe015171e);bg.setCornerRadius(dp(12));bg.setStroke(dp(1),0x996f7584);
-            b.setBackground(bg);b.setOnClickListener(v->step(direction));
+            b.setIncludeFontPadding(false);
+            android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+            states.addState(new int[]{android.R.attr.state_pressed},tile(0xff292b40,EDGE));
+            states.addState(new int[]{},new ColorDrawable(Color.TRANSPARENT));
+            b.setBackground(states);
+            b.setOnClickListener(v->step(direction));
             return b;
         }
         int readSlider(){
@@ -364,11 +385,16 @@ final class MenuOverlay {
         void update(){
             if(slider){
                 value=Math.max(min,Math.min(max,readSlider()));
-                face.setText(android.text.TextUtils.ellipsize(label,face.getPaint(),width-2*dp(39)-dp(4),android.text.TextUtils.TruncateAt.END)+"\n"+(key.equals("spin_speed")?value*10:value)+unit);
-                face.setContentDescription(label+" "+value+unit+". Drag to move.");
-                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-                bg.setColor(0xe015171e);bg.setCornerRadius(dp(10));bg.setStroke(dp(1),0xeeff304d);
-                face.setBackground(bg);face.setTextColor(Color.WHITE);
+                String readout=(key.equals("spin_speed")?value*10:value)+unit;
+                String caption=android.text.TextUtils.ellipsize(label,face.getPaint(),width-2*dp(39)-dp(6),android.text.TextUtils.TruncateAt.END).toString();
+                android.text.SpannableString display=new android.text.SpannableString(caption+"\n"+readout);
+                display.setSpan(new android.text.style.RelativeSizeSpan(.81f),0,caption.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                display.setSpan(new android.text.style.ForegroundColorSpan(0xffaab0cb),0,caption.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                face.setText(display);
+                face.setContentDescription(label+" "+readout+". Drag to move.");
+                face.setTextColor(Color.WHITE);
+                int tint=brighten(button.accent);
+                minus.setTextColor(tint);plus.setTextColor(tint);
                 minus.setEnabled(value>min);minus.setAlpha(value>min?1f:.4f);
                 plus.setEnabled(value<max);plus.setAlpha(value<max?1f:.4f);
                 return;
@@ -376,12 +402,9 @@ final class MenuOverlay {
             if(index>=0)on=(activeBits&(1L<<index))!=0;
             else try{on=new org.json.JSONObject(GraphicsSettings.panelState(activity)).optInt(key)!=0;}
                  catch(org.json.JSONException ignored){on=false;}
-            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-            bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            bg.setColor(on?0xeeff304d:0xe015171e);
-            bg.setStroke(dp(2),on?0xffffa0ac:0x996f7584);
-            face.setBackground(bg);
-            face.setTextColor(Color.WHITE);
+            int tint=brighten(button.accent);
+            face.setBackground(tile(on?Color.rgb(14+Color.red(tint)/6,15+Color.green(tint)/6,23+Color.blue(tint)/6):TILE,on?tint:EDGE));
+            face.setTextColor(on?tint:0xffd2d6e9);
             face.setContentDescription(label+(on?" on":" off"));
         }
         void toggle(){
@@ -429,7 +452,7 @@ final class MenuOverlay {
                 org.json.JSONArray data=new org.json.JSONArray(pins);
                 int columnWidth=dp(43);
                 for(int i=0;i<data.length();i++){
-                    if(data.getJSONObject(i).optBoolean("slider",false)){columnWidth=dp(204);break;}
+                    if(data.getJSONObject(i).optBoolean("slider",false)){columnWidth=dp(184);break;}
                 }
                 for(int i=0;i<data.length();i++){
                     org.json.JSONObject item=data.getJSONObject(i);
@@ -667,7 +690,9 @@ final class MenuOverlay {
 
         @JavascriptInterface public boolean applyDisplay(String changes) {
             if (destroyed || !opened) return false;
-            return GraphicsSettings.applyPanel(activity, changes);
+            boolean applied=GraphicsSettings.applyPanel(activity, changes);
+            if(applied && changes.contains("\"accent\""))ui.post(MenuOverlay.this::refreshAccent);
+            return applied;
         }
 
         @JavascriptInterface public String profiles(boolean themes) {
@@ -802,12 +827,6 @@ final class MenuOverlay {
         if(changedPins&&!opened)ui.post(()->{
             if(!destroyed)for(Shortcut s:shortcuts)if(s.index>=0)s.update();
         });
-        int tint=(int)values[37];
-        int color=tint==1 ? 0xff00a8ff : tint==2 ? 0xffa06bff : tint==3 ? 0xff2fe08a : 0xffff2e43;
-        if(color!=lastAccent) {
-            lastAccent=color;
-            ui.post(() -> { button.accent=color; button.invalidate(); });
-        }
         values[n]=opened?1:0; values[n+1]=0; values[n+2]=action;
         if(opened && refresh && action==0) {
             refresh=false;

@@ -403,10 +403,6 @@ body #wrap.inspect{width:1105px;grid-template-columns:145px 615px 35px 310px}
 #wrap .nav b{width:15px;height:15px;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;margin-right:10px}
 #wrap .nav.on b{color:var(--a)}
 #wrap header{font-size:0;padding:0 15px;gap:0;justify-content:flex-end}
-#wrap header .tool{font:17px Ico;width:25px;min-width:25px;height:35px;color:var(--mut);margin:0;background:none;padding:0}
-#wrap #q-open{font:12px Inter;background:#0f1017;width:220px;text-align:left;border-radius:4px;padding:0 10px;margin:0 10px}
-#q-open:after{content:'';float:right;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--a);box-shadow:4px 5px 0 -5px var(--a)}
-#wrap #x{height:31px;width:31px;min-width:31px;background:none;border:2px solid var(--a);color:var(--ink);border-radius:50%;margin-left:82px;font-size:17px}
 #wrap #page{padding:9px 11px 12px 10px;background:radial-gradient(ellipse at 0 20%,#6557ff0e,transparent 43%),radial-gradient(ellipse at 100% 20%,#6557ff0c,transparent 42%),#07080a}
 #wrap.themed #page{background:var(--bg)}
 body #wrap #page #cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
@@ -456,7 +452,6 @@ body #wrap,body #wrap.inspect{width:420px;height:760px;grid-template-columns:100
 #wrap #nav button.nav{flex:0 0 25%;width:25%;padding:0 3px;margin:2px 0}
 #wrap #nav .nav b{margin-right:5px}
 body #wrap #page #cols{display:block}
-#wrap #x{margin-left:20px}
 #wrap.inspect #dock{position:absolute;top:146px;left:55px;width:310px;z-index:4}
 #wrap #hub{z-index:6}
 #wrap .field .rg{width:154px}
@@ -495,12 +490,22 @@ body #wrap #page #cols{display:block}
 #distanceBar{color:#a9b0cd;font-size:11px}#wrap #distanceBar input{width:126px;margin:0 12px;background:linear-gradient(90deg,var(--a),#24253d) center/100% 5px no-repeat}
 #wrap #distanceBar output{color:white;background:none;min-width:43px;padding:0;text-align:right}
 #wrap .modelShow{width:100%;margin:5px 0;background:var(--ctl);padding:9px;border-radius:5px}
+#wrap header .tool,#wrap header #x{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:none;height:36px;min-width:36px;width:auto;font:12px Inter;color:#b5bad1;border:0;border-radius:7px;background:transparent;margin:0;padding:0 11px}
+#wrap header svg{display:block;pointer-events:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-right:8px}
+#wrap header #x{width:36px;padding:0;margin-left:15px}
+#wrap header #x svg{width:20px;height:20px;margin:0}
+#wrap header #q-open{flex:1 1 220px;max-width:240px;justify-content:flex-start;margin:0 12px;background:#12131d;color:#9197ae}
+#wrap header .tool[aria-pressed=true]{background:#8988bf1c;color:var(--tx)}
+#wrap header .tool[aria-pressed=true] svg{color:var(--a)}
+#wrap header .tool:active,#wrap header #x:active{background:#8587ab30;color:white}
+#wrap header button:focus-visible{outline:1px solid var(--a);outline-offset:1px}
+@media(orientation:portrait){#wrap header .tool{padding:0 7px}#wrap header #q-open{margin:0 5px}#wrap header #x{margin-left:5px}}
 </style>
 </head>
 <body>
 <div id="wrap">
  <aside><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12zM9 12h6"/></svg><span class="brand">Z0h1xx3D</span></div><div id="nav"></div><footer><i aria-hidden="true"></i><span id="player-name" dir="auto">Player</span></footer></aside>
- <main><header><span id="title"></span>›<b id="crumb"></b><button id="x" aria-label="Close">×</button></header><div id="v4message" role="status"></div><div id="page"><div id="cols"></div></div></main>
+ <main><header><span id="title"></span>›<b id="crumb"></b><button id="x" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="v4message" role="status"></div><div id="page"><div id="cols"></div></div></main>
 <div id="dock"><div class="modelTabs"><button data-side="0">Auto</button><button data-side="2">CT</button><button data-side="1">TR</button><b id="sideLabel"></b><button id="dockClose" aria-label="Hide preview">×</button></div>
 <canvas width="620" height="640" id="photo" aria-label="Static model and sample labels"></canvas>
 <label id="distanceBar">Preview<input type="range" id="meters" min="10" max="200" value="12"><output id="metric"></output></label></div>
@@ -1112,6 +1117,7 @@ function render(){
  $('cols').classList.toggle('settings',cur==='Settings');$('cols').classList.toggle('custom',cur==='Style');
  $('cols').classList.toggle('visual',cur==='Visuals');
  const visible=dockOpen;
+ if($('inspect'))$('inspect').setAttribute('aria-pressed',String(visible));
  $('wrap').classList.toggle('inspect',visible);
  const changed=cur!=last;nav();last=cur;
  if(changed){const c=$('cols');c.classList.remove('fade');void c.offsetWidth;c.classList.add('fade')}
@@ -1207,10 +1213,12 @@ render();fit();
 <script>
 (()=>{
 const x=$('x');
-x.insertAdjacentHTML('beforebegin','<button class="tool" id="on-open" aria-label="Active settings">k</button><button class="tool" id="q-open">Search</button><button id="inspect" class="tool" aria-label="Toggle ESP preview">m</button>');
+x.insertAdjacentHTML('beforebegin','<button class="tool" id="on-open" aria-label="Active settings" title="Active settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 4-4M13 6h8M3 16l2 2 4-4m4 2h8"/></svg>Active</button><button class="tool" id="q-open"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/></svg>Search</button><button id="inspect" class="tool" aria-label="Toggle ESP preview" title="Toggle ESP preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Preview</button>');
+$('inspect').setAttribute('aria-pressed',String(dockOpen));
 $('inspect').onclick=e=>{e.stopPropagation();setDock(!dockOpen)};
 x.parentElement.insertAdjacentHTML('afterend','<div id="hub"><input id="q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Search settings, sections or options" aria-label="Search settings"><div id="hub-list"></div></div>');
 const hub=$('hub'),q=$('q'),list=$('hub-list');let mode='';
+new MutationObserver(()=>$('on-open').setAttribute('aria-pressed',String(mode==='on'&&hub.classList.contains('show')))).observe(hub,{attributes:true,attributeFilter:['class']});
 function all(){
  const seen=new Set(),out=[];
  for(const [tab,[,cards]] of Object.entries(tabs))for(const [card,rows] of Object.entries(cards))for(const o of rows)
@@ -1231,6 +1239,7 @@ const searchIndex=all().concat([
 let shown=[];
 function draw(){
  const term=normalizeSearch(q.value),words=term.split(' ');
+ $('on-open').setAttribute('aria-pressed',String(mode==='on'&&hub.classList.contains('show')));
  if(mode==='on')shown=all().filter(h=>h.o.t==='t'&&S[h.o.k]);
  else shown=searchIndex.filter(h=>words.every(w=>h.terms.includes(w)||(w.length>=4&&h.compact.includes(w))))
   .map(h=>({...h,score:!term?0:h.label===term?100:normalizeSearch(aliases[h.o.k]||'')===term?95:h.label.startsWith(term)?80:h.label.includes(term)?60:h.section===term?50:words.reduce((n,w)=>n+(h.label.includes(w)?8:h.section.includes(w)?4:1),0)}))
@@ -1358,7 +1367,7 @@ render();
 
 (()=>{
 const colors=['#ff2e43','#ff9f1c','#ffe14d','#40ee94','#00c2ff','#8f92ff','#c974ff','#ffffff'];
-$('wrap').querySelector('main').insertAdjacentHTML('beforeend',`<div id="cp" role="dialog" aria-label="Color picker"><div class="box"><div class="top"><span id="cp-name"></span><button id="cp-x" aria-label="Close">×</button></div><div id="cp-sv"><i class="dot"></i></div><div id="cp-hue"><i class="dot"></i></div><div class="sws">${colors.map(c=>`<button data-c="${c}" aria-label="${c}" style="background:${c}"></button>`).join('')}</div><div class="out"><i id="cp-now"></i><span id="cp-hex"></span></div></div></div>`);
+$('wrap').querySelector('main').insertAdjacentHTML('beforeend',`<div id="cp" role="dialog" aria-label="Color picker"><div class="box"><div class="top"><span id="cp-name"></span><button id="cp-x" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="cp-sv"><i class="dot"></i></div><div id="cp-hue"><i class="dot"></i></div><div class="sws">${colors.map(c=>`<button data-c="${c}" aria-label="${c}" style="background:${c}"></button>`).join('')}</div><div class="out"><i id="cp-now"></i><span id="cp-hex"></span></div></div></div>`);
 const cp=$('cp'),sv=$('cp-sv'),hue=$('cp-hue');
 let h=0,s=0,v=0,key='';
 const rgb=()=>{const f=n=>{const k=(n+h/60)%6;return Math.round(255*v*(1-s*Math.max(0,Math.min(k,4-k,1))))};return f(5)<<16|f(3)<<8|f(1)};
