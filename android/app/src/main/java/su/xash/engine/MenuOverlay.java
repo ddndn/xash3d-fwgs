@@ -37,6 +37,14 @@ import java.util.Arrays;
 // Android views stay on the main thread. Only exchange() runs on the SDL thread.
 final class MenuOverlay {
     private final Activity activity;
+    private final android.graphics.Typeface shortcutFont;
+    private static android.graphics.Typeface loadShortcutFont(Activity owner) {
+        try {
+            return android.graphics.Typeface.createFromAsset(owner.getAssets(), "Figtree-SemiBold.ttf");
+        } catch (RuntimeException unavailable) {
+            return android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+        }
+    }
     private final SurfaceView surface;
     private final FrameLayout root;
     private final LogoButton button;
@@ -79,6 +87,7 @@ final class MenuOverlay {
     @SuppressLint({"SetJavaScriptEnabled","ClickableViewAccessibility"})
     MenuOverlay(Activity owner, SurfaceView game) throws Exception {
         activity = owner;
+        shortcutFont = loadShortcutFont(owner);
         surface = game;
         Arrays.fill(edits, -1f);
         String html;
@@ -197,17 +206,70 @@ final class MenuOverlay {
     private final java.util.ArrayList<Shortcut> shortcuts = new java.util.ArrayList<>();
     private volatile long activeBits;
     private volatile long watchBits;
-    private volatile int quickMenuSize=100;
-    // Numeric floating shortcuts are for appearance and interface settings.
-    private static boolean isAppearanceSlider(String key) {
-        switch(key) {
-            case "size": case "hud_scale": case "menu_opacity": case "rainbow_speed":
-            case "cross_length": case "cross_gap": case "cross_width": case "cross_alpha":
-            case "ret_angle": case "ret_spin": case "ret_radius": case "ret_dot":
-            case "ret_edge": case "ret_x": case "ret_y": case "ret_pulse":
-            case "vm_fov": case "vm_x": case "vm_y": case "vm_z":
-            case "coat_luma": case "coat_speed": case "coat_density": case "wire_alpha":
-                return true;
+    // Read and write the same numeric units as the menu bridge.
+    private final float[] quickValues=new float[edits.length];
+    private static int sliderScale(int index){
+        return index==38?1000:index==39?100:1;
+    }
+    private static boolean validSlider(String key,int index,int min,int max){
+        switch(key){
+            case "afov": return index==1 && min==1 && max==40;
+            case "smooth": return index==2 && min==1 && max==20;
+            case "lead": return index==14 && min==0 && max==250;
+            case "trigger_reaction": return index==-1 && min==0 && max==1000;
+            case "rep": return index==33 && min==0 && max==500;
+            case "scale": return index==39 && min==0 && max==200;
+            case "auto_reaction": return index==-1 && min==0 && max==1000;
+            case "auto_interval": return index==-1 && min==0 && max==1000;
+            case "duration": return index==57 && min==100 && max==500;
+            case "poses": return index==58 && min==2 && max==6;
+            case "dist": return index==22 && min==0 && max==500;
+            case "history": return index==38 && min==0 && max==1000;
+            case "lock_width": return index==-1 && min==5 && max==60;
+            case "lock_alpha": return index==-1 && min==10 && max==255;
+            case "lock_size": return index==-1 && min==2 && max==24;
+            case "frame_width": return index==-1 && min==5 && max==60;
+            case "frame_arm": return index==-1 && min==5 && max==50;
+            case "frame_alpha": return index==-1 && min==10 && max==255;
+            case "frame_fill": return index==-1 && min==0 && max==180;
+            case "frame_pad": return index==-1 && min==0 && max==12;
+            case "path_width": return index==-1 && min==5 && max==60;
+            case "path_alpha": return index==-1 && min==10 && max==255;
+            case "path_curve": return index==-1 && min==2 && max==50;
+            case "spin_speed": return index==-1 && min==15 && max==360;
+            case "fov": return index==-1 && min==60 && max==120;
+            case "ratio": return index==-1 && min==100 && max==320;
+            case "tint_alpha": return index==-1 && min==0 && max==45;
+            case "exposure": return index==-1 && min==-30 && max==30;
+            case "fog_start": return index==-1 && min==128 && max==2048;
+            case "fog_distance": return index==-1 && min==256 && max==8192;
+            case "map_strength": return index==-1 && min==0 && max==90;
+            case "map_speed": return index==-1 && min==5 && max==300;
+            case "cross_length": return index==-1 && min==1 && max==30;
+            case "cross_gap": return index==-1 && min==0 && max==20;
+            case "cross_width": return index==-1 && min==1 && max==8;
+            case "cross_alpha": return index==-1 && min==20 && max==255;
+            case "ret_angle": return index==-1 && min==0 && max==359;
+            case "ret_spin": return index==-1 && min==0 && max==360;
+            case "ret_radius": return index==-1 && min==2 && max==36;
+            case "ret_dot": return index==-1 && min==1 && max==16;
+            case "ret_edge": return index==-1 && min==1 && max==5;
+            case "ret_x": return index==-1 && min==-60 && max==60;
+            case "ret_y": return index==-1 && min==-60 && max==60;
+            case "ret_pulse": return index==-1 && min==0 && max==16;
+            case "vm_fov": return index==-1 && min==50 && max==130;
+            case "vm_x": return index==-1 && min==-15 && max==15;
+            case "vm_y": return index==-1 && min==-15 && max==15;
+            case "vm_z": return index==-1 && min==-15 && max==15;
+            case "hud_scale": return index==-1 && min==75 && max==300;
+            case "guide_size": return index==-1 && min==10 && max==40;
+            case "rainbow_speed": return index==-1 && min==20 && max==300;
+            case "size": return index==36 && min==60 && max==140;
+            case "menu_opacity": return index==-1 && min==80 && max==100;
+            case "coat_luma": return index==-1 && min==15 && max==180;
+            case "coat_speed": return index==-1 && min==10 && max==400;
+            case "coat_density": return index==-1 && min==1 && max==32;
+            case "wire_alpha": return index==-1 && min==10 && max==255;
             default: return false;
         }
     }
@@ -232,12 +294,13 @@ final class MenuOverlay {
             min=item.optInt("min",0);
             max=item.optInt("max",1);
             unit=item.optString("u","");
-            width=slider?dp(176):size;
+            width=slider?dp(204):size;
             face=new android.widget.TextView(activity);
             face.setGravity(Gravity.CENTER);
             face.setText(icon);
             face.setTextSize(icon.length()>2?11:16);
-            face.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            face.setTypeface(shortcutFont);
+            face.setIncludeFontPadding(false);
             face.setOnClickListener(v->{if(!slider)toggle();});
             face.setOnTouchListener((v,e)->dragShortcut(e));
             View content=face;
@@ -250,7 +313,7 @@ final class MenuOverlay {
                 group.addView(minus,new android.widget.LinearLayout.LayoutParams(dp(39),size));
                 group.addView(face,new android.widget.LinearLayout.LayoutParams(0,size,1));
                 group.addView(plus,new android.widget.LinearLayout.LayoutParams(dp(39),size));
-                face.setTextSize(11);
+                face.setTextSize(12);
                 face.setMaxLines(2);
                 face.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 content=group;
@@ -270,7 +333,7 @@ final class MenuOverlay {
         android.widget.TextView stepButton(String sign,int direction){
             android.widget.TextView b=new android.widget.TextView(activity);
             b.setGravity(Gravity.CENTER);
-            b.setText(sign);b.setTextSize(20);
+            b.setTypeface(shortcutFont);b.setText(sign);b.setTextSize(20);
             b.setTextColor(Color.WHITE);
             b.setContentDescription((direction<0?"Decrease ":"Increase ")+label);
             android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
@@ -279,18 +342,22 @@ final class MenuOverlay {
             return b;
         }
         int readSlider(){
-            if(key.equals("size"))return quickMenuSize;
+            if(index>=0)synchronized(MenuOverlay.this){
+                return Math.round(quickValues[index]*sliderScale(index));
+            }
             try{return new org.json.JSONObject(GraphicsSettings.panelState(activity)).optInt(key,min);}
             catch(org.json.JSONException ignored){return value;}
         }
         void step(int direction){
             if(!slider||!OnlineLicense.unlocked||opened||opening||destroyed)return;
             int next;
-            if(key.equals("size")){
+            if(index>=0){
                 synchronized(MenuOverlay.this){
-                    next=Math.max(min,Math.min(max,quickMenuSize+direction));
-                    if(next==quickMenuSize)return;
-                    edits[36]=next;quickMenuSize=next;
+                    int scale=sliderScale(index);
+                    int previous=Math.round(quickValues[index]*scale);
+                    next=Math.max(min,Math.min(max,previous+direction));
+                    if(next==previous)return;
+                    edits[index]=quickValues[index]=next/(float)scale;
                 }
             }else{
                 int previous=readSlider();
@@ -303,7 +370,7 @@ final class MenuOverlay {
         void update(){
             if(slider){
                 value=Math.max(min,Math.min(max,readSlider()));
-                face.setText(label+"\n"+value+unit);
+                face.setText(android.text.TextUtils.ellipsize(label,face.getPaint(),width-2*dp(39)-dp(4),android.text.TextUtils.TruncateAt.END)+"\n"+(key.equals("spin_speed")?value*10:value)+unit);
                 face.setContentDescription(label+" "+value+unit+". Drag to move.");
                 android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
                 bg.setColor(0xe015171e);bg.setCornerRadius(dp(10));bg.setStroke(dp(1),0xeeff304d);
@@ -368,7 +435,7 @@ final class MenuOverlay {
                 org.json.JSONArray data=new org.json.JSONArray(pins);
                 int columnWidth=dp(43);
                 for(int i=0;i<data.length();i++){
-                    if(data.getJSONObject(i).optBoolean("slider",false)){columnWidth=dp(176);break;}
+                    if(data.getJSONObject(i).optBoolean("slider",false)){columnWidth=dp(204);break;}
                 }
                 for(int i=0;i<data.length();i++){
                     org.json.JSONObject item=data.getJSONObject(i);
@@ -376,7 +443,7 @@ final class MenuOverlay {
                     String key=item.getString("k");
                     if(index < -1 || index>=edits.length || !key.matches("[a-z_]{1,32}"))continue;
                     if(item.optBoolean("slider",false)){
-                        if(!isAppearanceSlider(key)||index!=(key.equals("size")?36:-1))continue;
+                        if(!validSlider(key,index,item.optInt("min"),item.optInt("max")))continue;
                         if(item.optInt("min")>=item.optInt("max"))continue;
                     }
                     if(index==9)continue;
@@ -754,10 +821,12 @@ final class MenuOverlay {
         }
         long bits=0;
         for(int i=0;i<n;i++)if(values[i]!=0)bits|=1L<<i;
-        int menuSize=Math.round(values[36]);
-        boolean sizeChanged=quickMenuSize!=menuSize;
-        quickMenuSize=menuSize;
-        boolean changedPins=((activeBits^bits)&watchBits)!=0||sizeChanged;
+        boolean changedPins=false;
+        long watched=watchBits;
+        for(int i=0;i<n;i++){
+            if((watched&(1L<<i))!=0 && quickValues[i]!=values[i])changedPins=true;
+            quickValues[i]=values[i];
+        }
         activeBits=bits;
         if(changedPins&&!opened)ui.post(()->{
             if(!destroyed)for(Shortcut s:shortcuts)if(s.index>=0)s.update();
