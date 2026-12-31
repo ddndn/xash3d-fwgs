@@ -327,6 +327,7 @@ static void Menu_PlayerLabel( float *out )
 		out[LABEL_COLORS+i] = (unsigned char)nick[i];
 }
 
+static int Cheat_DisplayTeam( int slot );
 void Cheat_AndroidFrame( void );
 void Cheat_AndroidFrame( void )
 {
@@ -415,7 +416,7 @@ void Cheat_AndroidFrame( void )
 		for(int i=0;i<8;i++) id |= ((uint64_t)cls.steamid[i]) << (8*i);
 	for(int i=0;i<N;i++) {
 		const convar_t *v=map[i].var;
-		if(!v) { data[i]=0; continue; }
+		if(!v) { data[i]=(i==9 && active) ? Cheat_DisplayTeam(cl.playernum+1) : 0; continue; }
 		data[i] = Menu_IsPointSetting(v) ? Cheat_PointMask((int)v->value) : v->value;
 	}
 	data[N] = data[N+1] = data[N+2] = 0;
@@ -3216,7 +3217,14 @@ static void Cheat_DrawWorld( void )
 			if( CL_IsPlayerSlotActive(i) ) counts[0]++;
 			if( !live[i] || !z0h1xx3d_skeleton.value ) continue;
 		}
-		cl_entity_t *e = clientOverlay ? CL_GetEntityByIndex(i) : Cheat_VisualPlayer( i, counts, &team );
+		// The local camera preview must include the player's own model.
+        const int previewSelf = z0h1xx3d_preview.value && i==cl.playernum+1;
+        cl_entity_t *e;
+        if(previewSelf && !clientOverlay){
+            team=Cheat_DisplayTeam(i);
+            e=CL_GetEntityByIndex(i);
+            if(!e || !e->model || (team!=1 && team!=2)) continue;
+        }else e = clientOverlay ? CL_GetEntityByIndex(i) : Cheat_VisualPlayer( i, counts, &team );
 		float px, py, pw, ph, pcx, pcy, gap_v, gap_h;
 		vec3_t distance_vec;
 		float distance_m;
@@ -3226,7 +3234,7 @@ static void Cheat_DrawWorld( void )
 		// GoldSrc world units are inches; the UI range is expressed in meters.
 		VectorSubtract( e->origin, eye, distance_vec );
 		distance_m = VectorLength( distance_vec ) * 0.0254f;
-		if( !clientOverlay && max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
+		if( !previewSelf && !clientOverlay && max_distance_m > 0.0f && distance_m > max_distance_m ) { counts[7]++; continue; }
 
 		if( z0h1xx3d_skeleton.value )
 		{
@@ -3261,7 +3269,7 @@ static void Cheat_DrawWorld( void )
 		counts[8]--; counts[9]++;
 		if( !custom && csDrawHUDBoxes ) continue;
 		int rgb = ESP_Packed(team==2 ? z0h1xx3d_esp_color_ct.value : z0h1xx3d_esp_color_t.value);
-		if( z0h1xx3d_esp_visible_override.value ) {
+		if( !previewSelf && z0h1xx3d_esp_visible_override.value ) {
 			if( !Cheat_AimPoint( i, 0, head ))
 				VectorCopy( e->origin, head );
 			if( Cheat_Visible( eye, head ) || Cheat_Visible( eye, e->origin ) )

@@ -75,6 +75,7 @@ final class MenuOverlay {
     // Eight RGB24 palette entries followed by 64 UTF-8 bytes.
     private final int[] playerLabel = new int[8 + 64];
     private long lastId;
+    private int lastPreviewTeam;
     private int lastAccent;
     private float downX, downY, startX, startY;
     private boolean dragged, copying;
@@ -733,7 +734,7 @@ final class MenuOverlay {
         }
         @JavascriptInterface public void change(int key,float value) {
             synchronized(MenuOverlay.this) {
-                if(opened && key>=0 && key<edits.length && value>=0 && value<=((isPaletteIndex(key)) ? 0xFFFFFF : 10000))
+                if(opened && key>=0 && key!=9 && key<edits.length && value>=0 && value<=((isPaletteIndex(key)) ? 0xFFFFFF : 10000))
                     edits[key]=value;
             }
         }
@@ -808,6 +809,9 @@ final class MenuOverlay {
             if (hex != null) display = new String(hex);
         }
         final String shown = display;
+        if(lastPreviewTeam!=(int)values[9]){
+            lastPreviewTeam=(int)values[9];refresh=true;
+        }
         if(playing!=active || id!=lastId || !shown.equals(lastDisplay) || keyResult!=0) refresh=true;
         lastDisplay = shown;
         playing=active; lastId=id;
@@ -856,7 +860,7 @@ final class MenuOverlay {
         Rect bounds=surface.getHolder().getSurfaceFrame();
         int h=bounds.height(),w=bounds.width(),half=Math.min(w/2,h/3);
         if(half<1) { retryCapture(); return; }
-        if(frame==null) frame=Bitmap.createBitmap(220,330,Bitmap.Config.ARGB_8888);
+        if(frame==null) frame=Bitmap.createBitmap(300,450,Bitmap.Config.ARGB_8888);
         copying=true;
         final int request=generation;
         try {
