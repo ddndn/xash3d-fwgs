@@ -711,6 +711,30 @@ void ID_GetMD5ForAddress( char *key, netadr_t adr, size_t size )
 	Q_strnlwr( MD5_Print( md5 ), key, size );
 }
 
+static void ID_Change_f( void )
+{
+	const char *arg = Cmd_Argv( 1 );
+	char newid[33];
+
+	if( !Q_stricmp( arg, "random" ))
+	{
+		Q_snprintf( newid, sizeof( newid ), "%08x%08x%08x%08x",
+			COM_RandomLong( 0, 0x7FFFFFFF ), COM_RandomLong( 0, 0x7FFFFFFF ),
+			COM_RandomLong( 0, 0x7FFFFFFF ), COM_RandomLong( 0, 0x7FFFFFFF ));
+		arg = newid;
+	}
+	else if( !Q_stricmp( arg, "clear" ))
+		arg = "";
+	else if( Q_strlen( arg ) != 32 )
+	{
+		Con_Printf( "Usage: z0h1xx3d_change_id <32 chars | random | clear>\n" );
+		return;
+	}
+
+	Cvar_Set( "z0h1xx3d_steam_id", arg );
+	Con_Printf( "ID: %s\n", arg[0] ? arg : "default" );
+}
+
 void ID_Init( void )
 {
 	Cmd_AddRestrictedCommand( "bloomfilter", ID_BloomFilter_f, "print bloomfilter raw value of arguments set");
