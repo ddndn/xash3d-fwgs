@@ -135,12 +135,13 @@ input[type=range]{touch-action:pan-y}
 header>span,header>b,footer i,.chk input,.rg button:first-child,.actions button:first-child{margin-right:8px}
 .rg button:last-child,header>b{margin-left:8px}
 }
-.id-panel{display:grid;gap:6px;color:#aaa;font-size:12px}
-.id-panel strong{font-size:14px;color:#fafafa;font-variant-numeric:tabular-nums;word-break:break-all;font-family:monospace}
-.id-panel #local-key{color:var(--a)}
-.id-panel .actions button{height:42px;font-size:14px;font-weight:700;touch-action:manipulation}
-.id-panel .actions button:active{background:#333}
-.id-panel #key-status{min-height:17px;color:#ddd}
+.console-tools{padding:12px 14px;display:grid;gap:8px;min-width:0}
+.console-tools button.btn{height:40px;width:100%;border-radius:6px;background:var(--a);color:white;font:600 13px Inter,sans-serif}
+.console-tools button:active{opacity:.8}
+.console-tools small{color:var(--mut);font-size:11px;overflow-wrap:anywhere}
+.console-tools small:empty{display:none}
+.current-id{display:block;padding:12px 14px;color:#fafafa;font:13px/1.5 monospace;white-space:normal;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+
 .paint-set{border-top:1px solid #ffffff0d}
 .paint-row{display:flex;align-items:center;width:100%;gap:8px;min-height:37px;text-align:left;color:#eee}
 .paint-row span{margin-right:auto}
@@ -546,7 +547,7 @@ const r=(k,l,v,min,max,u,need)=>(S[k]=v,{k,l,min,max,u,need,t:'r',def:v});
 const s=(k,l,o)=>(S[k]=o[0],{k,l,o,t:'s',def:o[0]});
 const bone=['Head','Neck','Chest','Stomach','Pelvis'],who=['Enemies','Teammates','Both'];
 const points=(k,v=1)=>(S[k]=v,{t:'points',k,l:'Aim points',def:v});
-S.steam='Unavailable';
+
 const rgb=(k,l,v)=>(S[k]=v,{k,l,t:'rgb',def:v});
 const tabs={
 Aim:['<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',{
@@ -865,12 +866,10 @@ function row(o){
  if(o.t==='rgb')return picker(o);
  if(o.t==='hint')return '<p class="trail-note">Trail shows past positions. The server decides which hits count.</p>';
  if(o.t==='p')return '<button class="modelShow" data-preview="1">'+(dockOpen?'Hide model':'Show model')+'</button><p class="trail-note">Auto follows your team. Choose CT or TR to compare at any distance.</p>';
- if(o.t=='b')return `<div class="id-panel">
-  <span>${keyLabel?'Generated ID':'Session Steam ID'}</span>
-  <strong id="local-key" aria-live="polite">${keyLabel||S.steam}</strong>
-  <div class="actions"><button class="btn on" data-id="r" ${waiting?'disabled':''}>Random</button><button class="btn" data-id="c" ${waiting?'disabled':''}>Clear</button></div>
-  <span id="key-status" role="status">${keyStatus}</span>
-
+ if(o.t==='currentId')return `<div class="console-tools">
+  <button class="btn" type="button" data-clear-console="1" title="change your current steam id" aria-label="Steam Id">Random Id</button>
+  <output class="current-id" aria-live="polite">${configuredId||'Unset'}</output>
+  <small id="console-status" role="status">${consoleNotice}</small>
  </div>`;
  if(searchReveal!==o.k&&o.need&&!S[o.need]&&cur!=='Favorite')return '';
  if(o.t=='t')return `<label class="chk ${S[o.k]?'enabled':''}"><input type="checkbox" class="sw" data-k="${o.k}" ${S[o.k]?'checked':''}>${o.l}</label>`;
@@ -997,27 +996,23 @@ document.addEventListener('visibilitychange',dockStatus);
 let cur='Aim',part='Aimbot';
 const host=window.PanelHost,keys=["aim", "afov", "smooth", "nofire", "avis", "at", "ap", "sil", "sfov", "reserved_9", "svis", "st", "sp", "pred", "lead", "esp", "box", "style", "skel", "snap", "nick", "dl", "dist", "mates", "chams", "wep", "circ", "bhop", "third", "recoil", "spread", "trig", "tb", "rep", "flash", "smoke", "size", "color", "history", "scale", "outline", "fill", "enemies", "shade", "rgb_ct", "rgb_t", "rgb_visible", "rgb_line", "rgb_skeleton", "rgb_head", "rgb_name", "rgb_distance", "rgb_weapon", "rgb_trail", "highlight", "match", "trail", "duration", "poses", "rgb_body", "rgb_hidden", "rgb_glow", "timing", "tt"];
 const controls=[];Object.values(tabs).forEach(t=>Object.values(t[1]).forEach(rows=>controls.push(...rows)));
-let waiting=false,keyTimer=0,keyLabel='',keyStatus='';
-function keyDone(message){
- clearTimeout(keyTimer);waiting=false;keyStatus=message;
- if($('key-status'))$('key-status').textContent=message;
- document.querySelectorAll('[data-id]').forEach(b=>b.disabled=false);
+// The fifth field carries z0h1xx3d_steam_id from MenuOverlay.
+let configuredId='',consoleNotice='',consoleNoticeTimer=0;
+function showConsoleNotice(message){
+ clearTimeout(consoleNoticeTimer);
+ consoleNotice=message;
+ const status=$('console-status');
+ if(status)status.textContent=message;
+ consoleNoticeTimer=setTimeout(()=>{
+  consoleNotice='';
+  const current=$('console-status');
+  if(current)current.textContent='';
+ },1800);
 }
-function requestKey(choice){
- if(waiting)return;
- waiting=true;
- keyStatus=choice===1?'Generating…':'Clearing…';
- $('key-status').textContent=keyStatus;
- document.querySelectorAll('[data-id]').forEach(b=>b.disabled=true);
- keyTimer=setTimeout(()=>keyDone('No engine response. Try again.'),2500);
- try{
-  if(!host||!host.idAction(choice))keyDone('Menu busy. Try again.');
- }catch(e){keyDone('Engine connection unavailable.')}
-}
+tabs.Misc[1]['Current Steam ID']=[{t:'currentId'}];
 function receive(values,steam,active,copy,generated='',result=0){
- keyLabel=/^[a-f0-9]{32}$/i.test(generated)?generated:'';
- if(result)keyDone(['','New ID generated.','Cleared.','Already clear.','ID unchanged.'][result]||'Unknown result.');
- team=active?values[9]:0;S.steam=steam;
+ configuredId=typeof generated==='string'&&/^[a-f0-9]{32}$/i.test(generated)?generated:'';
+ team=active?values[9]:0;
  for(const o of controls){
   const i=keys.indexOf(o.k);if(i<0)continue;
   const v=values[i];
@@ -1060,7 +1055,7 @@ function save(k){
  const v=o.t==='s'?o.o.indexOf(S[k])+(k==='style'?1:0):Number(S[k])/(k==='history'?1000:k==='scale'?100:1);
  host.change(i,v);
 }
-function resetPreview(){keyDone('');team=0;render();fit()}
+function resetPreview(){clearTimeout(consoleNoticeTimer);consoleNotice='';configuredId='';team=0;render();fit()}
 function sync(){
  reticle();
  const style=document.documentElement.style;
@@ -1155,6 +1150,14 @@ document.onclick=e=>{
  document.querySelectorAll('.dd.open').forEach(x=>{if(x!=inside)x.classList.remove('open')});
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
+ if(d.clearConsole){
+  let queued=false;
+  try{
+   queued=!!(host&&typeof host.requestRandomCrosshair==='function'&&host.requestRandomCrosshair());
+  }catch(_){}
+  showConsoleNotice(queued?'steam id changed.':'Could not change steam id');
+  return;
+ }
  if(d.pick){
   const value=Object.keys(books[0])[+d.index];
   if(d.pick==='load')chosen=value;else removeName=value;
@@ -1183,7 +1186,7 @@ document.onclick=e=>{
  else if(d.part){part=d.part;if(cur==="Style")foldCustom(part);O[part]=true;render();$('c-'+part).scrollIntoView({block:'nearest'})}
  else if(d.step){const i=b.parentElement.querySelector('input');i.stepUp(+d.step);i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
  else if(d.card){if(cur==='Style'){part=d.card;foldCustom(O[part]===false?part:'')}else O[d.card]=O[d.card]===false;render()}
- else if(d.id){requestKey(d.id=='r'?1:2)}
+
  else if(b.id=='x'&&host){cancelAnimationFrame(previewRAF);flushDisplay();host.close(0)}
  else if(!host&&(b.id==='open'||b.id==='x'))vis(b.id==='open');
 };
@@ -1230,6 +1233,7 @@ const normalizeSearch=v=>String(v).toLowerCase().replace(/colour/g,'color').repl
 const searchIndex=all().concat([
  ['Style','Theme manager','Theme presets save as copy paste reset load update rename delete'],
  ['Config','Config manager','Create config paste saved configs share delete reset all'],
+ ['Misc','Current Steam ID','Xash ID configured steam id'],
  ['Visuals','ESP preview','Model distance CT TR team sample']
 ].map(([tab,card,extra])=>({tab,card,extra,o:{l:card}}))).map(h=>{
  const o=h.o,label=normalizeSearch(o.l),section=normalizeSearch(h.card);

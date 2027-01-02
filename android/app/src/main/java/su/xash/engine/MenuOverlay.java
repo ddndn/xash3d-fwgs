@@ -64,6 +64,7 @@ final class MenuOverlay {
     private volatile boolean opened;
     private boolean playing, refresh = true;
     private volatile boolean destroyed, ready;
+    private static final int ACTION_RANDOM_CROSSHAIR = 55;
     private int action;
     private String lastDisplay = "";
     // Eight RGB24 palette entries followed by 64 UTF-8 bytes.
@@ -752,10 +753,10 @@ final class MenuOverlay {
                     edits[key]=value;
             }
         }
-        @JavascriptInterface public boolean idAction(int choice) {
-            synchronized(MenuOverlay.this) {
-                if (!opened || destroyed || action != 0 || (choice != 1 && choice != 2)) return false;
-                action = choice;
+        @JavascriptInterface public boolean requestRandomCrosshair() {
+            synchronized (MenuOverlay.this) {
+                if (!opened || !ready || destroyed || action != 0) return false;
+                action = ACTION_RANDOM_CROSSHAIR;
                 return true;
             }
         }

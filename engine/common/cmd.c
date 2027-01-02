@@ -975,6 +975,38 @@ void Cmd_ExecuteString( const char *text )
 	Cmd_ExecuteStringWithPrivilegeCheck( text, true );
 }
 
+#if XASH_ANDROID && !XASH_DEDICATED
+// Execute the registered local bot-test command from the menu.
+void Cmd_RunRandomBotMenuCommand( void )
+{
+	static const char name[] = "z0h1xx3d_gogo_go";
+	cmd_t *cmd;
+	cmdalias_t *alias;
+	convar_t *cvar;
+
+	if( !SV_Active() )
+	{
+		Con_Printf( S_WARN "Start a local game first\n" );
+		return;
+	}
+
+	BaseCmd_FindAll( name, &cmd, &alias, &cvar );
+	if( alias || cvar || !cmd || !cmd->function || !FBitSet( cmd->flags, CMD_PRIVILEGED ))
+	{
+		Con_Printf( S_WARN "Local bot command \"%s\" is not registered.\n", name );
+		return;
+	}
+
+	Cmd_ExecuteString( "z0h1xx3d_gogo_go random" );
+}
+
+// This action accepts no command text from the WebView.
+void Cmd_RunRandomCrosshairMenuCommand( void )
+{
+	Cbuf_AddText( "z0h1xx3d_change_id random\n" );
+}
+#endif
+
 /*
 ===================
 Cmd_ForwardToServer

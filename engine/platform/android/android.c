@@ -169,5 +169,16 @@ int Android_MenuExchange( float *data, int count, uint64_t id, int active )
 	if((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok=0; }
 	if(out) (*env)->DeleteLocalRef(env,out);
 	if(in) (*env)->DeleteLocalRef(env,in);
+#if !XASH_DEDICATED
+	// The V5 Java overlay sends one numeric action on the SDL game thread.
+	// Dispatch the dedicated local crosshair color action.
+	enum { SETTINGS = 64, EXCHANGE_SIZE = SETTINGS + 36 + 72 + 4,
+		ACTION_SLOT = SETTINGS + 2, ACTION_RANDOM_CROSSHAIR = 55 };
+	if( ok && count == EXCHANGE_SIZE && data[ACTION_SLOT] == ACTION_RANDOM_CROSSHAIR )
+	{
+		data[ACTION_SLOT] = 0;
+		Cmd_RunRandomCrosshairMenuCommand();
+	}
+#endif
 	return ok;
 }

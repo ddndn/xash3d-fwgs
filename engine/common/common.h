@@ -483,6 +483,10 @@ void Cmd_LookupCmds( void *buffer, void *ptr, setpair_t callback );
 int Cmd_ListMaps( search_t *t, char *lastmapname, size_t len, qboolean silent );
 void Cmd_TokenizeString( const char *text );
 void Cmd_ExecuteString( const char *text );
+#if XASH_ANDROID && !XASH_DEDICATED
+void Cmd_RunRandomBotMenuCommand( void );
+void Cmd_RunRandomCrosshairMenuCommand( void );
+#endif
 void Cmd_ForwardToServer( void );
 void Cmd_Escape( char *newCommand, const char *oldCommand, int len );
 
